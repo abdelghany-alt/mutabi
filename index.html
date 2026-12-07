@@ -1,0 +1,2299 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مُتابِع | نظام متابعة الطلاب والمناهج الذكي</title>
+  <!-- PWA & Mobile Home Screen App Icon Configuration -->
+  <meta name="application-name" content="مُتابِع" />
+  <meta name="apple-mobile-web-app-title" content="مُتابِع" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#4f46e5" />
+  <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f46e5'/%3E%3Cstop offset='100%25' stop-color='%23312e81'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='116' fill='url(%23g)'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Cairo, Arial, sans-serif' font-size='280' font-weight='900'%3E%D9%85%3C/text%3E%3C/svg%3E" />
+  <link id="apple-touch-icon" rel="apple-touch-icon" href="" />
+  <link id="pwa-manifest" rel="manifest" href="" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Cairo & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- SheetJS for Excel/CSV Import -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body {
+      font-family: 'Cairo', 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .ltr-input {
+      direction: ltr;
+      text-align: left;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-800">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 left-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Global Modal Container -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4 overflow-y-auto">
+    <div id="modal-content" class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full p-6 relative my-8 transform transition-all">
+      <!-- Dynamic Modal Inner HTML -->
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-screen" class="fixed inset-0 bg-white z-50 flex flex-col items-center justify-center gap-4">
+    <div class="w-14 h-14 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+    <p class="text-slate-600 font-semibold text-lg">جاري تهيئة المنصة...</p>
+  </div>
+
+  <!-- Main App Root -->
+  <div id="app" class="flex-1 flex flex-col"></div>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. FIREBASE INITIALIZATION & REAL-TIME CLOUD SYNC (WITH OFFLINE FALLBACK)
+    // =========================================================================
+    function initPWAAppIconAndManifest() {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        // Rounded Indigo Gradient Background
+        const radius = 112;
+        const grad = ctx.createLinearGradient(0, 0, 512, 512);
+        grad.addColorStop(0, '#4f46e5');
+        grad.addColorStop(1, '#312e81');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(radius, 0);
+        ctx.lineTo(512 - radius, 0);
+        ctx.quadraticCurveTo(512, 0, 512, radius);
+        ctx.lineTo(512, 512 - radius);
+        ctx.quadraticCurveTo(512, 512, 512 - radius, 512);
+        ctx.lineTo(radius, 512);
+        ctx.quadraticCurveTo(0, 512, 0, 512 - radius);
+        ctx.lineTo(0, radius);
+        ctx.quadraticCurveTo(0, 0, radius, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle decorative ring
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 10;
+        ctx.stroke();
+
+        // Arabic Letter "م"
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 270px Cairo, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('م', 256, 276);
+
+        const pngDataUrl = canvas.toDataURL('image/png');
+        const appleIcon = document.getElementById('apple-touch-icon');
+        if (appleIcon) appleIcon.setAttribute('href', pngDataUrl);
+
+        const manifestObj = {
+          name: 'مُتابِع | نظام متابعة الطلاب الذكي',
+          short_name: 'مُتابِع',
+          description: 'منصة متابعة تقدم الأبناء في الدراسة الأونلاين والجداول والامتحانات',
+          start_url: window.location.href,
+          display: 'standalone',
+          background_color: '#f8fafc',
+          theme_color: '#4f46e5',
+          dir: 'rtl',
+          lang: 'ar',
+          icons: [
+            {
+              src: pngDataUrl,
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any maskable'
+            }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        const manifestLink = document.getElementById('pwa-manifest');
+        if (manifestLink) manifestLink.setAttribute('href', manifestUrl);
+      } catch (e) {
+        console.warn('PWA manifest setup warning:', e);
+      }
+    }
+
+    window.openInstallAppGuideModal = function () {
+      openModal(`
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-md">م</div>
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">تثبيت «مُتابِع» كأيقونة تطبيق على الهاتف</h3>
+              <p class="text-xs text-slate-500 mt-0.5">يفتح بملء الشاشة بدون شريط المتصفح وبأيقونة خاصة</p>
+            </div>
+          </div>
+          <button onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="font-extrabold text-slate-900 text-sm">📱 هواتف أندرويد (Chrome)</div>
+            <ol class="list-decimal list-inside space-y-1.5 text-slate-600 leading-relaxed">
+              <li>افتح رابط المنصة في متصفح <strong>Chrome</strong>.</li>
+              <li>اضغط على زر القائمة <strong>(⋮)</strong> أعلى الشاشة.</li>
+              <li>اختر <strong>«الإضافة إلى الشاشة الرئيسية»</strong> أو <strong>«تثبيت التطبيق»</strong>.</li>
+              <li>ستظهر أيقونة <strong>«مُتابِع»</strong> على شاشة الهاتف مباشرة.</li>
+            </ol>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="font-extrabold text-slate-900 text-sm">🍏 هواتف آيفون (Safari)</div>
+            <ol class="list-decimal list-inside space-y-1.5 text-slate-600 leading-relaxed">
+              <li>افتح رابط المنصة في متصفح <strong>Safari</strong>.</li>
+              <li>اضغط على زر المشاركة <strong>(↑)</strong> في أسفل الشاشة.</li>
+              <li>اختر <strong>«إضافة إلى الصفحة الرئيسية» (Add to Home Screen)</strong>.</li>
+              <li>اضغط <strong>إضافة (Add)</strong> لتظهر الأيقونة على الشاشة.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="mt-5 pt-3 border-t border-slate-100 flex justify-end">
+          <button onclick="closeModal()" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">تم، فهمت</button>
+        </div>
+      `);
+    };
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'mutabi-saas-default';
+    const LOCAL_FALLBACK_KEY = 'mutabi_offline_workspace_v3';
+    const SAVED_FIREBASE_CONFIG_KEY = 'mutabi_custom_firebase_config_v1';
+    let db = null;
+    let auth = null;
+    let firebaseReady = false;
+    let unsubscribeSnapshot = null;
+
+    // Application Reactive State (Starts 100% Empty)
+    const state = {
+      isCloudConnected: false,
+      currentUser: null, // { role: 'parent' | 'student', studentId?: string }
+      activeTab: 'overview', // overview | students | curriculum | schedule | exams | settings
+      selectedStudentId: null,
+      selectedSubjectId: null,
+      data: {
+        parentAccount: null, // { name, phone, password, createdAt }
+        students: [],        // [{ id, name, grade, email, examDate, revisionBufferDays, password, phone, enableFiles, lastActivity, stoppedNote }]
+        subjects: [],        // [{ id, studentId, title, platform, teacher }]
+        lessons: [],         // [{ id, studentId, subjectId, unit, title, order, stages: { watched, homework, reviewed, tested }, examScore, stoppedAt, lockedByParent, resourceTitle, resourceUrl, resourceFileName, resourceFileData }]
+        schedules: [],       // [{ id, studentId, title, date, time, link, completed, createdAt }]
+        assignments: []      // [{ id, studentId, subjectTitle, title, dueDate, examFileName, examFileData, examUrl, answerFileName, answerFileData, answerNote, grade, feedback, status: 'pending'|'submitted'|'graded', createdAt }]
+      }
+    };
+
+    function getWorkspaceDocRef() {
+      return doc(db, 'artifacts', appId, 'public', 'data', 'workspaces', 'main_workspace');
+    }
+
+    function loadLocalFallback() {
+      try {
+        const raw = localStorage.getItem(LOCAL_FALLBACK_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state.data = {
+            parentAccount: parsed.parentAccount || null,
+            students: Array.isArray(parsed.students) ? parsed.students : [],
+            subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+            lessons: Array.isArray(parsed.lessons) ? parsed.lessons : [],
+            schedules: Array.isArray(parsed.schedules) ? parsed.schedules : [],
+            assignments: Array.isArray(parsed.assignments) ? parsed.assignments : []
+          };
+        }
+      } catch (e) {
+        console.warn('Local fallback read warning:', e);
+      }
+    }
+
+    function saveLocalFallback() {
+      try {
+        localStorage.setItem(LOCAL_FALLBACK_KEY, JSON.stringify(state.data));
+      } catch (e) {
+        console.warn('Local fallback write warning:', e);
+      }
+    }
+
+    async function persistState(toastMsg = null) {
+      saveLocalFallback();
+      ensureValidSelection();
+      renderApp();
+
+      if (firebaseReady && db) {
+        try {
+          await setDoc(getWorkspaceDocRef(), state.data, { merge: false });
+          state.isCloudConnected = true;
+        } catch (err) {
+          console.error('Cloud sync write error:', err);
+          state.isCloudConnected = false;
+        }
+      }
+
+      if (toastMsg) {
+        showToast(toastMsg, 'success');
+      }
+    }
+
+    function parseFirebaseConfigInput(rawInput) {
+      const cleaned = String(rawInput || '').trim();
+      if (!cleaned) return null;
+      try {
+        return JSON.parse(cleaned);
+      } catch (_) {
+        // Extract object literal if user pasted full JS snippet: const firebaseConfig = { ... };
+        const match = cleaned.match(/\{[\s\S]*\}/);
+        if (!match) return null;
+        const objBody = match[0];
+        const result = {};
+        const keys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId'];
+        keys.forEach(k => {
+          const rx = new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"']+)["']`);
+          const m = objBody.match(rx);
+          if (m && m[1]) result[k] = m[1].trim();
+        });
+        return (result.apiKey && result.projectId) ? result : null;
+      }
+    }
+
+    function getActiveFirebaseConfig() {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        return typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+      }
+      try {
+        const saved = localStorage.getItem(SAVED_FIREBASE_CONFIG_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) {
+        console.warn('Saved firebase config read error:', e);
+      }
+      // Embedded Default Project Configuration (mutabi-app-24c8a)
+      return {
+        apiKey: "AIzaSyDUDNNTQJOGecbktgyNVABAKgZEPBOCR4c",
+        authDomain: "mutabi-app-24c8a.firebaseapp.com",
+        projectId: "mutabi-app-24c8a",
+        storageBucket: "mutabi-app-24c8a.firebasestorage.app",
+        messagingSenderId: "510089888401",
+        appId: "1:510089888401:web:bc928055a7b2d70d5f3938",
+        measurementId: "G-93Z7MXML1B"
+      };
+    }
+
+    async function connectToFirebase(firebaseConfig) {
+      if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) return false;
+      try {
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot();
+          unsubscribeSnapshot = null;
+        }
+        const appName = 'mutabi_' + firebaseConfig.projectId + '_' + Date.now();
+        const app = initializeApp(firebaseConfig, appName);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        firebaseReady = true;
+        const docRef = getWorkspaceDocRef();
+        const snap = await getDoc(docRef);
+        if (snap.exists()) {
+          const cloudData = snap.data();
+          state.data = {
+            parentAccount: cloudData.parentAccount || null,
+            students: Array.isArray(cloudData.students) ? cloudData.students : [],
+            subjects: Array.isArray(cloudData.subjects) ? cloudData.subjects : [],
+            lessons: Array.isArray(cloudData.lessons) ? cloudData.lessons : [],
+            schedules: Array.isArray(cloudData.schedules) ? cloudData.schedules : [],
+            assignments: Array.isArray(cloudData.assignments) ? cloudData.assignments : []
+          };
+          saveLocalFallback();
+        } else if (state.data.parentAccount) {
+          await setDoc(docRef, state.data);
+        }
+
+        state.isCloudConnected = true;
+
+        unsubscribeSnapshot = onSnapshot(docRef, (snapshot) => {
+          if (snapshot.exists()) {
+            const incoming = snapshot.data();
+            state.data = {
+              parentAccount: incoming.parentAccount || null,
+              students: Array.isArray(incoming.students) ? incoming.students : [],
+              subjects: Array.isArray(incoming.subjects) ? incoming.subjects : [],
+              lessons: Array.isArray(incoming.lessons) ? incoming.lessons : [],
+              schedules: Array.isArray(incoming.schedules) ? incoming.schedules : [],
+              assignments: Array.isArray(incoming.assignments) ? incoming.assignments : []
+            };
+            state.isCloudConnected = true;
+            saveLocalFallback();
+            ensureValidSelection();
+            renderApp();
+          }
+        }, (error) => {
+          console.warn('Snapshot listener warning:', error);
+          state.isCloudConnected = false;
+        });
+
+        return true;
+      } catch (err) {
+        console.error('Firebase connection error:', err);
+        firebaseReady = false;
+        state.isCloudConnected = false;
+        return false;
+      }
+    }
+
+    window.handleSaveFirebaseConfig = async function (event) {
+      event.preventDefault();
+      const raw = new FormData(event.target).get('firebaseConfigRaw');
+      const parsed = parseFirebaseConfigInput(raw);
+      if (!parsed || !parsed.apiKey || !parsed.projectId) {
+        showToast('تعذر قراءة كود firebaseConfig. تأكد من نسخ الكود كاملاً من إعدادات Firebase.', 'error');
+        return;
+      }
+
+      showToast('جاري الاتصال بقاعدة بيانات Firebase...', 'info');
+      const ok = await connectToFirebase(parsed);
+      if (ok) {
+        localStorage.setItem(SAVED_FIREBASE_CONFIG_KEY, JSON.stringify(parsed));
+        ensureValidSelection();
+        renderApp();
+        showToast('تم الربط السحابي بنجاح! البيانات الآن متزامنة لحظياً.', 'success');
+      } else {
+        showToast('فشل الاتصال. تأكد من تفعيل Firestore (Test Mode) و Anonymous Auth في Firebase.', 'error');
+      }
+    };
+
+    window.handleDisconnectFirebase = function () {
+      localStorage.removeItem(SAVED_FIREBASE_CONFIG_KEY);
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      firebaseReady = false;
+      db = null;
+      auth = null;
+      state.isCloudConnected = false;
+      renderApp();
+      showToast('تم فصل الربط السحابي والعودة للتخزين المحلي.', 'info');
+    };
+
+    async function initAppData() {
+      loadLocalFallback();
+      ensureValidSelection();
+
+      try {
+        const activeConfig = getActiveFirebaseConfig();
+        if (activeConfig) {
+          await connectToFirebase(activeConfig);
+        }
+      } catch (err) {
+        console.warn('Running in local standalone mode:', err);
+        state.isCloudConnected = false;
+      } finally {
+        const loader = document.getElementById('loading-screen');
+        if (loader) loader.classList.add('hidden');
+        ensureValidSelection();
+        renderApp();
+      }
+    }
+
+    // =========================================================================
+    // 2. UTILITY & STATE SELECTION HELPERS
+    // =========================================================================
+    function escapeHTML(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        warning: 'bg-amber-500 text-slate-950 border-amber-600',
+        info: 'bg-slate-800 text-white border-slate-900'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHTML(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    window.openModal = function (htmlContent) {
+      const backdrop = document.getElementById('modal-backdrop');
+      const content = document.getElementById('modal-content');
+      if (!backdrop || !content) return;
+      content.innerHTML = htmlContent;
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      if (window.lucide) window.lucide.createIcons();
+    };
+
+    window.closeModal = function () {
+      const backdrop = document.getElementById('modal-backdrop');
+      if (!backdrop) return;
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    };
+
+    function ensureValidSelection() {
+      const students = state.data.students || [];
+      if (state.currentUser?.role === 'student') {
+        state.selectedStudentId = String(state.currentUser.studentId);
+      } else if (students.length > 0) {
+        const exists = students.some(s => String(s.id) === String(state.selectedStudentId));
+        if (!exists) {
+          state.selectedStudentId = String(students[0].id);
+        }
+      } else {
+        state.selectedStudentId = null;
+      }
+
+      if (state.selectedStudentId) {
+        const studentSubjects = state.data.subjects.filter(
+          sub => String(sub.studentId) === String(state.selectedStudentId)
+        );
+        if (studentSubjects.length > 0) {
+          const subExists = studentSubjects.some(sub => String(sub.id) === String(state.selectedSubjectId));
+          if (!subExists) {
+            state.selectedSubjectId = String(studentSubjects[0].id);
+          }
+        } else {
+          state.selectedSubjectId = null;
+        }
+      } else {
+        state.selectedSubjectId = null;
+      }
+    }
+
+    function computeStudentStats(student) {
+      const studentLessons = state.data.lessons.filter(l => String(l.studentId) === String(student.id));
+      const totalLessons = studentLessons.length;
+
+      let totalPoints = 0;
+      let completedLessons = 0;
+      studentLessons.forEach(l => {
+        const st = l.stages || {};
+        const pts = (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0) + (st.tested ? 1 : 0);
+        totalPoints += pts;
+        if (pts === 4) completedLessons++;
+      });
+
+      const maxPoints = totalLessons * 4;
+      const overallPercent = maxPoints > 0 ? Math.round((totalPoints / maxPoints) * 100) : 0;
+
+      // Time & Pacing Calculation
+      const now = new Date();
+      const examDate = student.examDate ? new Date(student.examDate + 'T00:00:00') : null;
+      const bufferDays = Number(student.revisionBufferDays ?? 30);
+
+      let daysToExam = null;
+      let daysToFinishStudy = null;
+      let weeksToFinishStudy = null;
+      let remainingLessons = Math.max(0, totalLessons - completedLessons);
+      let requiredWeeklyPace = 0;
+
+      if (examDate && !isNaN(examDate.getTime())) {
+        daysToExam = Math.max(0, Math.ceil((examDate - now) / (1000 * 60 * 60 * 24)));
+        daysToFinishStudy = Math.max(0, daysToExam - bufferDays);
+        weeksToFinishStudy = Math.max(1, +(daysToFinishStudy / 7).toFixed(1));
+        requiredWeeklyPace = remainingLessons > 0 ? +(remainingLessons / weeksToFinishStudy).toFixed(1) : 0;
+      }
+
+      // 24h Inactivity Check
+      let isInactive24h = false;
+      if (totalLessons > 0) {
+        if (!student.lastActivity) {
+          isInactive24h = true;
+        } else {
+          const diffHours = (Date.now() - new Date(student.lastActivity).getTime()) / (1000 * 60 * 60);
+          isInactive24h = diffHours >= 24;
+        }
+      }
+
+      return {
+        totalLessons,
+        completedLessons,
+        remainingLessons,
+        overallPercent,
+        daysToExam,
+        daysToFinishStudy,
+        weeksToFinishStudy,
+        requiredWeeklyPace,
+        isInactive24h
+      };
+    }
+
+    window.buildWhatsAppReminderUrl = function (student) {
+      const stats = computeStudentStats(student);
+      const cleanPhone = (student.phone || '').replace(/[^\d]/g, '');
+      const msg = [
+        `السلام عليكم يا ${student.name} 👋`,
+        `تذكير من منصة مُتابِع: لم يتم تسجيل إنجازك اليومي خلال آخر 24 ساعة.`,
+        `نسبة إنجازك الحالية: ${stats.overallPercent}% (${stats.completedLessons} من ${stats.totalLessons} درس).`,
+        stats.requiredWeeklyPace > 0 ? `المعدل المطلوب للحاق بجدول المراجعة: ${stats.requiredWeeklyPace} درس أسبوعياً.` : '',
+        `افتح المنصة الآن وسجّل تقدمك وواصل التفوق 💪`
+      ].filter(Boolean).join('\n');
+
+      const encoded = encodeURIComponent(msg);
+      return cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+    };
+
+    // =========================================================================
+    // 3. CALENDAR (.ICS & GOOGLE CALENDAR) HELPERS
+    // =========================================================================
+    function formatICSDate(dateStr, timeStr) {
+      const cleanDate = (dateStr || new Date().toISOString().slice(0, 10)).replace(/-/g, '');
+      const cleanTime = ((timeStr || '18:00').replace(/:/g, '') + '00').slice(0, 6);
+      return `${cleanDate}T${cleanTime}`;
+    }
+
+    function addOneHourToTime(timeStr) {
+      const [hStr, mStr] = (timeStr || '18:00').split(':');
+      const h = (parseInt(hStr, 10) + 1) % 24;
+      return `${String(h).padStart(2, '0')}:${mStr || '00'}`;
+    }
+
+    window.buildGoogleCalendarUrl = function (item, student) {
+      const start = formatICSDate(item.date, item.time);
+      const end = formatICSDate(item.date, addOneHourToTime(item.time));
+      const details = [
+        `الطالب: ${student?.name || ''}`,
+        item.link ? `رابط البث / الحصة: ${item.link}` : '',
+        'تمت الإضافة عبر نظام مُتابِع لمتابعة الطلاب'
+      ].filter(Boolean).join('\n');
+
+      const params = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: item.title || 'موعد مذاكرة / بث مباشر',
+        dates: `${start}/${end}`,
+        details: details
+      });
+
+      if (student && student.email && student.email.trim()) {
+        params.set('add', student.email.trim());
+      }
+      if (item.link && item.link.trim()) {
+        params.set('location', item.link.trim());
+      }
+      return `https://calendar.google.com/calendar/render?${params.toString()}`;
+    };
+
+    window.downloadScheduleICS = function (scheduleId) {
+      const item = state.data.schedules.find(s => String(s.id) === String(scheduleId));
+      if (!item) return;
+      const student = state.data.students.find(st => String(st.id) === String(item.studentId));
+
+      const dtStart = formatICSDate(item.date, item.time);
+      const dtEnd = formatICSDate(item.date, addOneHourToTime(item.time));
+      const dtStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      const uid = `mutabi-${item.id}@mutabi.app`;
+
+      const descParts = [
+        `الطالب: ${student?.name || 'طالب'}`,
+        item.link ? `رابط الحضور: ${item.link}` : '',
+        'تذكير تلقائي من منصة مُتابِع'
+      ].filter(Boolean).join('\\n');
+
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Mutabi Student Tracker//AR',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        `UID:${uid}`,
+        `DTSTAMP:${dtStamp}`,
+        `DTSTART:${dtStart}`,
+        `DTEND:${dtEnd}`,
+        `SUMMARY:${(item.title || 'موعد دراسي').replace(/,/g, '\\,')}`,
+        `DESCRIPTION:${descParts.replace(/,/g, '\\,')}`,
+        item.link ? `LOCATION:${item.link}` : '',
+        student?.email ? `ATTENDEE;CN="${student.name}";RSVP=TRUE:mailto:${student.email.trim()}` : '',
+        'BEGIN:VALARM',
+        'TRIGGER:-PT30M',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:تذكير: ${item.title || 'موعد دراسي'} بعد 30 دقيقة`,
+        'END:VALARM',
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].filter(Boolean);
+
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `event_${item.date || 'schedule'}.ics`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('تم تحميل ملف التقويم (.ics) متضمناً تنبيه قبل الموعد بـ 30 دقيقة.', 'success');
+    };
+
+    // =========================================================================
+    // 4. AUTHENTICATION, ACCOUNT SETUP & BACKUP HANDLERS
+    // =========================================================================
+    window.handleCreateParentAccount = async function (event) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const name = String(fd.get('name') || '').trim();
+      const phone = String(fd.get('phone') || '').trim();
+      const password = String(fd.get('password') || '').trim();
+
+      if (!name || !password) {
+        showToast('يرجى إدخال اسم ولي الأمر وكلمة المرور.', 'error');
+        return;
+      }
+
+      state.data.parentAccount = {
+        name,
+        phone,
+        password,
+        createdAt: new Date().toISOString()
+      };
+      state.currentUser = { role: 'parent' };
+      state.activeTab = 'overview';
+      await persistState('تم إنشاء حساب ولي الأمر بنجاح!');
+    };
+
+    window.handleLogin = function (event) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const roleSelect = String(fd.get('userRole') || '');
+      const password = String(fd.get('password') || '').trim();
+
+      if (roleSelect === 'parent') {
+        if (state.data.parentAccount && state.data.parentAccount.password === password) {
+          state.currentUser = { role: 'parent' };
+          state.activeTab = 'overview';
+          ensureValidSelection();
+          renderApp();
+          showToast(`أهلاً بك، ${state.data.parentAccount.name}`, 'success');
+        } else {
+          showToast('كلمة مرور ولي الأمر غير صحيحة!', 'error');
+        }
+      } else {
+        const student = state.data.students.find(s => String(s.id) === String(roleSelect));
+        if (student && student.password === password) {
+          state.currentUser = { role: 'student', studentId: String(student.id) };
+          state.selectedStudentId = String(student.id);
+          state.activeTab = 'overview';
+          ensureValidSelection();
+          renderApp();
+          showToast(`مرحباً بك يا ${student.name} 👋`, 'success');
+        } else {
+          showToast('كلمة مرور الطالب غير صحيحة!', 'error');
+        }
+      }
+    };
+
+    window.handleLogout = function () {
+      state.currentUser = null;
+      renderApp();
+    };
+
+    window.exportFullBackupJSON = function () {
+      const payload = JSON.stringify(state.data, null, 2);
+      const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `mutabi_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('تم تصدير النسخة الاحتياطية الكاملة (JSON).', 'success');
+    };
+
+    window.importFullBackupJSON = function (event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+          state.data = {
+            parentAccount: parsed.parentAccount || state.data.parentAccount,
+            students: Array.isArray(parsed.students) ? parsed.students : [],
+            subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+            lessons: Array.isArray(parsed.lessons) ? parsed.lessons : [],
+            schedules: Array.isArray(parsed.schedules) ? parsed.schedules : [],
+            assignments: Array.isArray(parsed.assignments) ? parsed.assignments : []
+          };
+          await persistState('تم استيراد النسخة الاحتياطية وتحديث البيانات بنجاح!');
+        } catch (err) {
+          showToast('ملف النسخة الاحتياطية غير صالح.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    // =========================================================================
+    // 5. STUDENT PROFILE MODALS (ADD & EDIT WITH EMAIL)
+    // =========================================================================
+    window.openAddStudentModal = function () {
+      openModal(`
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">إضافة حساب طالب جديد</h3>
+            <p class="text-xs text-slate-500 mt-0.5">أدخل بيانات الطالب وبريده الإلكتروني لربط التقويم والمواعيد بدقة</p>
+          </div>
+          <button onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
+        </div>
+
+        <form onsubmit="handleSaveStudent(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم الطالب ثلاثي *</label>
+              <input type="text" name="name" required placeholder="مثال: أنس عبدالغني" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">المرحلة / الشعبة الدراسية *</label>
+              <input type="text" name="grade" required placeholder="مثال: 3 ثانوي أزهري علمي" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">البريد الإلكتروني للطالب (Gmail) *</label>
+              <input type="email" name="email" dir="ltr" required placeholder="student@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none" />
+              <p class="text-[11px] text-slate-400 mt-1">يُستخدم لربط مواعيد البث المباشر بتقويم جوجل الخاص به</p>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">رقم الواتساب (للتنبيهات)</label>
+              <input type="tel" name="phone" dir="ltr" placeholder="2010xxxxxxxx" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">كلمة مرور دخول الطالب *</label>
+              <input type="text" name="password" required placeholder="مثال: 1234" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">تاريخ بدء الامتحانات *</label>
+              <input type="date" name="examDate" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">أيام المراجعة النهائية</label>
+              <input type="number" name="revisionBufferDays" value="30" min="0" max="120" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input type="checkbox" name="enableFiles" checked class="w-4 h-4 accent-indigo-600 rounded" />
+            <span class="text-xs font-bold text-slate-700">تفعيل تبادل الملفات (PDF) والامتحانات والروابط لهذا الطالب</span>
+          </label>
+
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200">إلغاء</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shadow-sm">حفظ بيانات الطالب</button>
+          </div>
+        </form>
+      `);
+    };
+
+    window.openEditStudentModal = function (studentId) {
+      const st = state.data.students.find(s => String(s.id) === String(studentId));
+      if (!st) return;
+
+      openModal(`
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">تعديل بيانات الطالب — ${escapeHTML(st.name)}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">تحديث البريد الإلكتروني، كلمة المرور، أو موعد الامتحانات</p>
+          </div>
+          <button onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700">✕</button>
+        </div>
+
+        <form onsubmit="handleSaveStudent(event, '${escapeHTML(String(st.id))}')" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم الطالب *</label>
+              <input type="text" name="name" required value="${escapeHTML(st.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">المرحلة / الشعبة الدراسية *</label>
+              <input type="text" name="grade" required value="${escapeHTML(st.grade || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">البريد الإلكتروني للطالب (Gmail) *</label>
+              <input type="email" name="email" dir="ltr" required value="${escapeHTML(st.email || '')}" placeholder="student@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">رقم الواتساب</label>
+              <input type="tel" name="phone" dir="ltr" value="${escapeHTML(st.phone || '')}" placeholder="2010xxxxxxxx" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">كلمة مرور الطالب *</label>
+              <input type="text" name="password" required value="${escapeHTML(st.password || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">تاريخ بدء الامتحانات *</label>
+              <input type="date" name="examDate" required value="${escapeHTML(st.examDate || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">أيام المراجعة النهائية</label>
+              <input type="number" name="revisionBufferDays" value="${Number(st.revisionBufferDays ?? 30)}" min="0" max="120" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input type="checkbox" name="enableFiles" ${st.enableFiles ? 'checked' : ''} class="w-4 h-4 accent-indigo-600 rounded" />
+            <span class="text-xs font-bold text-slate-700">تفعيل تبادل الملفات (PDF) والامتحانات والروابط لهذا الطالب</span>
+          </label>
+
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200">إلغاء</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 shadow-sm">حفظ التعديلات</button>
+          </div>
+        </form>
+      `);
+    };
+
+    window.handleSaveStudent = async function (event, existingId = null) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const payload = {
+        name: String(fd.get('name') || '').trim(),
+        grade: String(fd.get('grade') || '').trim(),
+        email: String(fd.get('email') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        password: String(fd.get('password') || '').trim(),
+        examDate: String(fd.get('examDate') || '').trim(),
+        revisionBufferDays: parseInt(fd.get('revisionBufferDays') || '30', 10),
+        enableFiles: fd.get('enableFiles') === 'on'
+      };
+
+      if (existingId) {
+        const idx = state.data.students.findIndex(s => String(s.id) === String(existingId));
+        if (idx !== -1) {
+          state.data.students[idx] = { ...state.data.students[idx], ...payload };
+        }
+        closeModal();
+        await persistState('تم تحديث بيانات الطالب بنجاح!');
+      } else {
+        const newStudent = {
+          id: 'st_' + Date.now(),
+          ...payload,
+          lastActivity: null,
+          stoppedNote: ''
+        };
+        state.data.students.push(newStudent);
+        state.selectedStudentId = newStudent.id;
+        closeModal();
+        await persistState(`تم إضافة الطالب "${newStudent.name}" بنجاح!`);
+      }
+    };
+
+    window.toggleStudentFilesFeature = async function (studentId) {
+      const st = state.data.students.find(s => String(s.id) === String(studentId));
+      if (!st) return;
+      st.enableFiles = !st.enableFiles;
+      await persistState(st.enableFiles ? 'تم تفعيل تبادل الملفات والامتحانات للطالب.' : 'تم إخفاء قسم الملفات والامتحانات عن الطالب.');
+    };
+
+    window.deleteStudent = async function (studentId) {
+      state.data.students = state.data.students.filter(s => String(s.id) !== String(studentId));
+      state.data.subjects = state.data.subjects.filter(sub => String(sub.studentId) !== String(studentId));
+      state.data.lessons = state.data.lessons.filter(l => String(l.studentId) !== String(studentId));
+      state.data.schedules = state.data.schedules.filter(sc => String(sc.studentId) !== String(studentId));
+      state.data.assignments = state.data.assignments.filter(a => String(a.studentId) !== String(studentId));
+      await persistState('تم حذف حساب الطالب وجميع بياناته.');
+    };
+
+    window.confirmFactoryReset = function () {
+      openModal(`
+        <div class="text-center space-y-4 py-2">
+          <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-xl font-extrabold">!</div>
+          <h3 class="text-lg font-extrabold text-slate-900">تأكيد تصفير المنصة بالكامل</h3>
+          <p class="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+            سيتم مسح جميع الطلاب والمناهج والجداول والامتحانات والعودة إلى نقطة البداية الفارغة. يُنصح بتصدير نسخة احتياطية (JSON) قبل المتابعة.
+          </p>
+          <div class="flex justify-center gap-3 pt-2">
+            <button onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200">تراجع</button>
+            <button onclick="executeFactoryReset()" class="px-5 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700">نعم، مسح كل البيانات</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.executeFactoryReset = async function () {
+      state.data = {
+        parentAccount: null,
+        students: [],
+        subjects: [],
+        lessons: [],
+        schedules: [],
+        assignments: []
+      };
+      state.currentUser = null;
+      state.selectedStudentId = null;
+      state.selectedSubjectId = null;
+      closeModal();
+      await persistState('تم تصفير المنصة والعودة لوضع البداية.');
+    };
+
+    // =========================================================================
+    // 6. CURRICULUM IMPORT (EXCEL / CSV / JSON / TEXT) & LESSON TRACKING
+    // =========================================================================
+    window.downloadCurriculumTemplate = function () {
+      const sampleRows = [
+        { المادة: 'الفيزياء', المنصة_او_المدرس: 'منصة أونلاين', الوحدة_او_الفصل: 'الفصل الأول: التيار الكهربي وقانون أوم', الدرس: 'الدرس الأول: التيار الكهربي وفرق الجهد' },
+        { المادة: 'الفيزياء', المنصة_او_المدرس: 'منصة أونلاين', الوحدة_او_الفصل: 'الفصل الأول: التيار الكهربي وقانون أوم', الدرس: 'الدرس الثاني: المقاومة الكهربية وقانون أوم' },
+        { المادة: 'الكيمياء', المنصة_او_المدرس: 'منصة أونلاين', الوحدة_او_الفصل: 'الباب الأول: العناصر الانتقالية', الدرس: 'الدرس الأول: الأهمية الاقتصادية لعناصر السلسلة الانتقالية الأولى' }
+      ];
+      if (window.XLSX) {
+        const ws = XLSX.utils.json_to_sheet(sampleRows);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'فهرس_المنهج');
+        XLSX.writeFile(wb, 'قالب_فهرس_مُتابع.xlsx');
+        showToast('تم تحميل قالب Excel الجاهز بنجاح.', 'success');
+      } else {
+        const csv = 'المادة,المنصة_او_المدرس,الوحدة_او_الفصل,الدرس\nالفيزياء,منصة أونلاين,الفصل الأول,الدرس الأول';
+        const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'قالب_فهرس_مُتابع.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    };
+
+    window.openImportCurriculumModal = function (studentId) {
+      const st = state.data.students.find(s => String(s.id) === String(studentId));
+      if (!st) return;
+
+      openModal(`
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
+          <div>
+            <h3 class="text-lg font-extrabold text-slate-900">استيراد أو إضافة فهرس منهج — ${escapeHTML(st.name)}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">ارفع ملف Excel / CSV / JSON أو الصق الفهرس نصياً وسيُقسّم تلقائياً إلى مواد ووحدات ودروس</p>
+          </div>
+          <button onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
+        </div>
+
+        <div class="space-y-5">
+          <!-- Method 1: File Upload -->
+          <div class="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-indigo-950">1️⃣ استيراد من ملف (Excel .xlsx / CSV / JSON)</span>
+              <button type="button" onclick="downloadCurriculumTemplate()" class="px-3 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 text-[11px] font-bold hover:bg-indigo-100">
+                ⬇ تحميل قالب Excel فارغ
+              </button>
+            </div>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv,.json"
+              onchange="handleCurriculumFileUpload(event, '${st.id}')"
+              class="block w-full text-xs text-slate-600 file:ml-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer"
+            />
+          </div>
+
+          <!-- Method 2: Smart Text Paste -->
+          <form onsubmit="handleCurriculumTextImport(event, '${st.id}')" class="space-y-3">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-extrabold text-slate-800">2️⃣ أو لصق الفهرس نصياً (سطر لكل درس بالصيغة: المادة | الوحدة | اسم الدرس)</label>
+            </div>
+            <textarea
+              name="rawText"
+              rows="5"
+              required
+              placeholder="الفيزياء | الفصل الأول: التيار الكهربي | الدرس الأول: شدة التيار وفرق الجهد&#10;الفيزياء | الفصل الأول: التيار الكهربي | الدرس الثاني: قانون أوم&#10;الكيمياء | الباب الأول: العناصر الانتقالية | الدرس الأول: مقدمة العناصر الانتقالية"
+              class="w-full p-3.5 rounded-xl border border-slate-300 text-xs leading-relaxed focus:ring-2 focus:ring-indigo-500 outline-none"
+            ></textarea>
+            <div class="flex justify-end gap-2">
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">إلغاء</button>
+              <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">استيراد وتوزيع الدروس</button>
+            </div>
+          </form>
+        </div>
+      `);
+    };
+
+    async function ingestCurriculumRows(studentId, rows) {
+      let addedSubjects = 0;
+      let addedLessons = 0;
+
+      rows.forEach((row, index) => {
+        const subjectName = String(
+          row['المادة'] || row['subject'] || row['Subject'] || row['الماده'] || ''
+        ).trim();
+        const platformName = String(
+          row['المنصة_او_المدرس'] || row['platform'] || row['teacher'] || 'منصة أونلاين'
+        ).trim();
+        const unitName = String(
+          row['الوحدة_او_الفصل'] || row['الوحدة'] || row['unit'] || row['Unit'] || 'الوحدة الأولى'
+        ).trim();
+        const lessonTitle = String(
+          row['الدرس'] || row['lesson'] || row['Lesson'] || row['title'] || ''
+        ).trim();
+
+        if (!subjectName || !lessonTitle) return;
+
+        let subject = state.data.subjects.find(
+          s => String(s.studentId) === String(studentId) && s.title.trim() === subjectName
+        );
+        if (!subject) {
+          subject = {
+            id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            studentId: String(studentId),
+            title: subjectName,
+            platform: platformName,
+            teacher: ''
+          };
+          state.data.subjects.push(subject);
+          addedSubjects++;
+        }
+
+        state.data.lessons.push({
+          id: 'les_' + Date.now() + '_' + index + '_' + Math.random().toString(36).slice(2, 6),
+          studentId: String(studentId),
+          subjectId: String(subject.id),
+          unit: unitName,
+          title: lessonTitle,
+          order: state.data.lessons.length + 1,
+          stages: { watched: false, homework: false, reviewed: false, tested: false },
+          examScore: '',
+          stoppedAt: '',
+          lockedByParent: false,
+          resourceTitle: '',
+          resourceUrl: '',
+          resourceFileName: '',
+          resourceFileData: ''
+        });
+        addedLessons++;
+      });
+
+      closeModal();
+      await persistState(`تم استيراد ${addedSubjects} مادة و ${addedLessons} درس بنجاح!`);
+    }
+
+    window.handleCurriculumFileUpload = function (event, studentId) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (ext === 'json') {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            const rows = Array.isArray(parsed) ? parsed : (parsed.lessons || []);
+            await ingestCurriculumRows(studentId, rows);
+          } catch (err) {
+            showToast('تعذر قراءة ملف JSON.', 'error');
+          }
+        };
+        reader.readAsText(file);
+      } else {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          try {
+            const wb = XLSX.read(e.target.result, { type: 'array' });
+            const firstSheet = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(firstSheet);
+            await ingestCurriculumRows(studentId, rows);
+          } catch (err) {
+            showToast('تعذر قراءة ملف الجدول. تأكد من استخدام القالب الصحيح.', 'error');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+    };
+
+    window.handleCurriculumTextImport = async function (event, studentId) {
+      event.preventDefault();
+      const raw = new FormData(event.target).get('rawText') || '';
+      const lines = String(raw).split('\n').map(l => l.trim()).filter(Boolean);
+      const rows = lines.map(line => {
+        const parts = line.split('|').map(p => p.trim());
+        if (parts.length >= 3) {
+          return { 'المادة': parts[0], 'الوحدة_او_الفصل': parts[1], 'الدرس': parts.slice(2).join(' - ') };
+        } else if (parts.length === 2) {
+          return { 'المادة': parts[0], 'الوحدة_او_الفصل': 'الوحدة الرئيسية', 'الدرس': parts[1] };
+        }
+        return null;
+      }).filter(Boolean);
+
+      if (rows.length === 0) {
+        showToast('يرجى إدخال سطر واحد على الأقل بصيغة: المادة | الوحدة | الدرس', 'error');
+        return;
+      }
+      await ingestCurriculumRows(studentId, rows);
+    };
+
+    window.toggleLessonStage = async function (lessonId, stageKey) {
+      const lesson = state.data.lessons.find(l => String(l.id) === String(lessonId));
+      if (!lesson) return;
+      if (state.currentUser?.role === 'student' && lesson.lockedByParent) {
+        showToast('هذا الدرس معتمد ومقفل من ولي الأمر ولا يمكن تعديله.', 'warning');
+        return;
+      }
+      lesson.stages = lesson.stages || { watched: false, homework: false, reviewed: false, tested: false };
+      lesson.stages[stageKey] = !lesson.stages[stageKey];
+
+      const student = state.data.students.find(s => String(s.id) === String(lesson.studentId));
+      if (student) {
+        student.lastActivity = new Date().toISOString();
+      }
+      await persistState();
+    };
+
+    window.updateLessonSelectField = async function (lessonId, field, value) {
+      const lesson = state.data.lessons.find(l => String(l.id) === String(lessonId));
+      if (!lesson) return;
+      if (state.currentUser?.role === 'student' && lesson.lockedByParent) {
+        showToast('هذا الدرس معتمد ومقفل من ولي الأمر.', 'warning');
+        return;
+      }
+      lesson[field] = value;
+      const student = state.data.students.find(s => String(s.id) === String(lesson.studentId));
+      if (student) {
+        student.lastActivity = new Date().toISOString();
+      }
+      await persistState('تم حفظ التحديث.');
+    };
+
+    window.toggleLessonLock = async function (lessonId) {
+      const lesson = state.data.lessons.find(l => String(l.id) === String(lessonId));
+      if (!lesson) return;
+      lesson.lockedByParent = !lesson.lockedByParent;
+      await persistState(lesson.lockedByParent ? 'تم اعتماد الدرس وقفله عن التعديل.' : 'تم فتح قفل الدرس.');
+    };
+
+    window.openAttachLessonResourceModal = function (lessonId) {
+      const lesson = state.data.lessons.find(l => String(l.id) === String(lessonId));
+      if (!lesson) return;
+
+      openModal(`
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">إرفاق ملف PDF أو رابط مقترح للدرس</h3>
+            <p class="text-xs text-slate-500 mt-0.5">${escapeHTML(lesson.title)}</p>
+          </div>
+          <button onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
+        </div>
+
+        <form onsubmit="handleSaveLessonResource(event, '${lesson.id}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">عنوان المرفق / الملخص *</label>
+            <input type="text" name="resourceTitle" required value="${escapeHTML(lesson.resourceTitle || '')}" placeholder="مثال: ملخص قوانين الفصل + مسائل محلولة" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">رابط خارجي مقترح (YouTube / Google Drive)</label>
+            <input type="url" name="resourceUrl" dir="ltr" value="${escapeHTML(lesson.resourceUrl || '')}" placeholder="https://..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-left outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">أو رفع ملف PDF / صورة مباشرة (حد أقصى 1.5 ميجا)</label>
+            <input type="file" name="resourceFile" accept=".pdf,.png,.jpg,.jpeg" class="block w-full text-xs text-slate-600 file:ml-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-100 file:text-slate-700" />
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">إلغاء</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">حفظ المرفق</button>
+          </div>
+        </form>
+      `);
+    };
+
+    window.handleSaveLessonResource = function (event, lessonId) {
+      event.preventDefault();
+      const lesson = state.data.lessons.find(l => String(l.id) === String(lessonId));
+      if (!lesson) return;
+      const fd = new FormData(event.target);
+      lesson.resourceTitle = String(fd.get('resourceTitle') || '').trim();
+      lesson.resourceUrl = String(fd.get('resourceUrl') || '').trim();
+
+      const file = fd.get('resourceFile');
+      if (file && file.size > 0) {
+        if (file.size > 1.8 * 1024 * 1024) {
+          showToast('حجم الملف كبير؛ يُفضّل رفعه على Google Drive ووضع الرابط هنا.', 'warning');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          lesson.resourceFileName = file.name;
+          lesson.resourceFileData = e.target.result;
+          closeModal();
+          await persistState('تم إرفاق الملف بالدرس بنجاح.');
+        };
+        reader.readAsDataURL(file);
+      } else {
+        closeModal();
+        persistState('تم حفظ المرفق بالدرس بنجاح.');
+      }
+    };
+
+    // =========================================================================
+    // 7. EXAMS & ASSIGNMENTS EXCHANGE
+    // =========================================================================
+    window.handleAddAssignment = function (event, studentId) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const item = {
+        id: 'asg_' + Date.now(),
+        studentId: String(studentId),
+        subjectTitle: String(fd.get('subjectTitle') || '').trim(),
+        title: String(fd.get('title') || '').trim(),
+        dueDate: String(fd.get('dueDate') || '').trim(),
+        examUrl: String(fd.get('examUrl') || '').trim(),
+        examFileName: '',
+        examFileData: '',
+        answerFileName: '',
+        answerFileData: '',
+        answerNote: '',
+        grade: '',
+        feedback: '',
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      };
+
+      const file = fd.get('examFile');
+      if (file && file.size > 0) {
+        if (file.size > 1.8 * 1024 * 1024) {
+          showToast('حجم الملف يتجاوز 1.8 ميجا؛ ضع رابط Drive أو ملف أصغر.', 'warning');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          item.examFileName = file.name;
+          item.examFileData = e.target.result;
+          state.data.assignments.push(item);
+          event.target.reset();
+          await persistState('تم إرسال الامتحان للطالب بنجاح!');
+        };
+        reader.readAsDataURL(file);
+      } else {
+        state.data.assignments.push(item);
+        event.target.reset();
+        persistState('تم إرسال الامتحان للطالب بنجاح!');
+      }
+    };
+
+    window.handleSubmitAssignmentAnswer = function (event, assignmentId) {
+      event.preventDefault();
+      const asg = state.data.assignments.find(a => String(a.id) === String(assignmentId));
+      if (!asg) return;
+      const fd = new FormData(event.target);
+      asg.answerNote = String(fd.get('answerNote') || '').trim();
+      asg.status = 'submitted';
+
+      const file = fd.get('answerFile');
+      if (file && file.size > 0) {
+        if (file.size > 1.8 * 1024 * 1024) {
+          showToast('حجم ملف الإجابة يتجاوز 1.8 ميجا.', 'warning');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          asg.answerFileName = file.name;
+          asg.answerFileData = e.target.result;
+          await persistState('تم رفع إجابتك لولي الأمر بنجاح!');
+        };
+        reader.readAsDataURL(file);
+      } else {
+        persistState('تم تسليم إجابتك بنجاح!');
+      }
+    };
+
+    window.handleGradeAssignment = async function (event, assignmentId) {
+      event.preventDefault();
+      const asg = state.data.assignments.find(a => String(a.id) === String(assignmentId));
+      if (!asg) return;
+      const fd = new FormData(event.target);
+      asg.grade = String(fd.get('grade') || '').trim();
+      asg.feedback = String(fd.get('feedback') || '').trim();
+      asg.status = 'graded';
+      await persistState('تم اعتماد الدرجة وملاحظات التصحيح.');
+    };
+
+    window.deleteAssignment = async function (assignmentId) {
+      state.data.assignments = state.data.assignments.filter(a => String(a.id) !== String(assignmentId));
+      await persistState('تم حذف الامتحان / التكليف.');
+    };
+
+    // =========================================================================
+    // 7B. SCHEDULE & CALENDAR HANDLERS (LINKED TO STUDENT EMAIL)
+    // =========================================================================
+    window.handleAddScheduleItem = async function (event, studentId) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const item = {
+        id: 'sch_' + Date.now(),
+        studentId: String(studentId),
+        title: String(fd.get('title') || '').trim(),
+        date: String(fd.get('date') || '').trim(),
+        time: String(fd.get('time') || '18:00').trim(),
+        link: String(fd.get('link') || '').trim(),
+        completed: false,
+        createdAt: new Date().toISOString()
+      };
+      if (!item.title || !item.date) {
+        showToast('يرجى إدخال عنوان الموعد والتاريخ.', 'error');
+        return;
+      }
+      state.data.schedules.push(item);
+      event.target.reset();
+      await persistState('تم إضافة الموعد إلى الجدول بنجاح!');
+    };
+
+    window.toggleScheduleCompleted = async function (scheduleId) {
+      const item = state.data.schedules.find(s => String(s.id) === String(scheduleId));
+      if (!item) return;
+      item.completed = !item.completed;
+      const student = state.data.students.find(st => String(st.id) === String(item.studentId));
+      if (student) student.lastActivity = new Date().toISOString();
+      await persistState();
+    };
+
+    window.deleteScheduleItem = async function (scheduleId) {
+      state.data.schedules = state.data.schedules.filter(s => String(s.id) !== String(scheduleId));
+      await persistState('تم حذف الموعد من الجدول.');
+    };
+
+    window.addSubjectQuick = async function (event, studentId) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const title = String(fd.get('title') || '').trim();
+      const platform = String(fd.get('platform') || 'منصة أونلاين').trim();
+      const teacher = String(fd.get('teacher') || '').trim();
+      if (!title) return;
+      const newSub = {
+        id: 'sub_' + Date.now(),
+        studentId: String(studentId),
+        title,
+        platform,
+        teacher
+      };
+      state.data.subjects.push(newSub);
+      state.selectedSubjectId = newSub.id;
+      event.target.reset();
+      await persistState(`تمت إضافة مادة "${title}" بنجاح!`);
+    };
+
+    window.addSingleLessonQuick = async function (event, studentId, subjectId) {
+      event.preventDefault();
+      const fd = new FormData(event.target);
+      const unit = String(fd.get('unit') || 'الوحدة الأولى').trim();
+      const title = String(fd.get('title') || '').trim();
+      if (!title) return;
+      state.data.lessons.push({
+        id: 'les_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        studentId: String(studentId),
+        subjectId: String(subjectId),
+        unit,
+        title,
+        order: state.data.lessons.length + 1,
+        stages: { watched: false, homework: false, reviewed: false, tested: false },
+        examScore: '',
+        stoppedAt: '',
+        lockedByParent: false,
+        resourceTitle: '',
+        resourceUrl: '',
+        resourceFileName: '',
+        resourceFileData: ''
+      });
+      event.target.reset();
+      await persistState('تمت إضافة الدرس بنجاح!');
+    };
+
+    // =========================================================================
+    // 8. NAVIGATION & EVENT DELEGATION
+    // =========================================================================
+    window.switchTab = function (tabName) {
+      state.activeTab = tabName;
+      ensureValidSelection();
+      renderApp();
+    };
+
+    window.selectActiveStudent = function (studentId) {
+      state.selectedStudentId = String(studentId);
+      ensureValidSelection();
+      renderApp();
+    };
+
+    window.selectActiveSubject = function (subjectId) {
+      state.selectedSubjectId = String(subjectId);
+      renderApp();
+    };
+
+    document.addEventListener('click', (e) => {
+      const subBtn = e.target.closest('[data-subject-id]');
+      if (subBtn) {
+        const subId = subBtn.getAttribute('data-subject-id');
+        if (subId) {
+          window.selectActiveSubject(subId);
+        }
+      }
+    });
+
+    // =========================================================================
+    // 9. UI RENDERING ENGINE
+    // =========================================================================
+    function renderApp() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      // View 1: First-Time Onboarding (Empty State)
+      if (!state.data.parentAccount) {
+        root.innerHTML = renderOnboardingView();
+        if (window.lucide) window.lucide.createIcons();
+        return;
+      }
+
+      // View 2: Login Screen (Role Selector + Password)
+      if (!state.currentUser) {
+        root.innerHTML = renderLoginView();
+        if (window.lucide) window.lucide.createIcons();
+        return;
+      }
+
+      // View 3: Authenticated Dashboard
+      root.innerHTML = renderDashboardShell();
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderOnboardingView() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-indigo-50/40 to-slate-100">
+          <div class="max-w-lg w-full bg-white rounded-3xl shadow-xl border border-slate-200/80 p-7 sm:p-9">
+            <div class="flex items-center gap-3 mb-6">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-2xl shadow-lg shadow-indigo-200">م</div>
+              <div>
+                <h1 class="text-xl font-black text-slate-900">مرحباً بك في منصة «مُتابِع»</h1>
+                <p class="text-xs text-slate-500">نظام متابعة تقدم الأبناء في الدراسة الأونلاين</p>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-indigo-50 border border-indigo-100 text-xs text-indigo-900 leading-relaxed mb-6">
+              تبدأ المنصة ببيانات فارغة تماماً لتُخصّصها لأبنائك. أنشئ أولاً <strong>حساب ولي الأمر (المشرف)</strong> بكلمة مرور خاصة.
+            </div>
+
+            <form onsubmit="handleCreateParentAccount(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم ولي الأمر *</label>
+                <input type="text" name="name" required placeholder="مثال: أ. عبدالغني" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">رقم الواتساب الخاص بك (اختياري)</label>
+                <input type="tel" name="phone" dir="ltr" placeholder="2010xxxxxxxx" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm text-left focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">كلمة مرور لوحة ولي الأمر *</label>
+                <input type="password" name="password" required placeholder="اختر كلمة مرور قوية" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shadow-lg shadow-indigo-200 transition-all mt-2">
+                إنشاء الحساب وبدء الإعداد ←
+              </button>
+            </form>
+
+            <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+              <label class="inline-flex items-center gap-2 text-xs font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                <i data-lucide="upload" class="w-4 h-4"></i>
+                <span>لديك نسخة احتياطية (JSON)؟ استرجعها الآن</span>
+                <input type="file" accept=".json" onchange="importFullBackupJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLoginView() {
+      const students = state.data.students || [];
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-indigo-50/40 to-slate-100">
+          <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-7 sm:p-8">
+            <div class="text-center mb-6">
+              <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-2xl mx-auto shadow-lg shadow-indigo-200 mb-3">م</div>
+              <h1 class="text-xl font-black text-slate-900">تسجيل الدخول إلى «مُتابِع»</h1>
+              <p class="text-xs text-slate-500 mt-1">اختر الحساب وأدخل كلمة المرور للمتابعة</p>
+            </div>
+
+            <form onsubmit="handleLogin(event)" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">اختر المستخدم *</label>
+                <select name="userRole" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-bold text-slate-800 bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                  <option value="parent">👑 ولي الأمر: ${escapeHTML(state.data.parentAccount.name)}</option>
+                  ${students.map(st => `
+                    <option value="${escapeHTML(String(st.id))}">🎓 الطالب: ${escapeHTML(st.name)} (${escapeHTML(st.grade)})</option>
+                  `).join('')}
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">كلمة المرور *</label>
+                <input type="password" name="password" required placeholder="••••••••" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+              </div>
+
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition-all">
+                دخول إلى المنصة
+              </button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDashboardShell() {
+      const isParent = state.currentUser.role === 'parent';
+      const students = state.data.students || [];
+      const activeStudent = students.find(s => String(s.id) === String(state.selectedStudentId)) || null;
+
+      const tabs = isParent
+        ? [
+            { id: 'overview', label: 'نظرة عامة والتقارير', icon: 'layout-dashboard' },
+            { id: 'students', label: 'إدارة الأبناء', icon: 'users' },
+            { id: 'curriculum', label: 'المناهج والفهارس', icon: 'book-open' },
+            { id: 'schedule', label: 'الجدول والتقويم', icon: 'calendar' },
+            { id: 'exams', label: 'الامتحانات والملفات', icon: 'file-check' },
+            { id: 'settings', label: 'النسخ الاحتياطي', icon: 'settings' }
+          ]
+        : [
+            { id: 'overview', label: 'ملخص إنجازي', icon: 'layout-dashboard' },
+            { id: 'curriculum', label: 'دروسي ومناهجي', icon: 'book-open' },
+            { id: 'schedule', label: 'جدولي ومواعيدي', icon: 'calendar' },
+            ...(activeStudent?.enableFiles ? [{ id: 'exams', label: 'امتحاناتي ومرفقاتي', icon: 'file-check' }] : [])
+          ];
+
+      if (!tabs.some(t => t.id === state.activeTab)) {
+        state.activeTab = 'overview';
+      }
+
+      return `
+        <!-- Top Navigation Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-xs">م</div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-black text-base text-slate-900">مُتابِع</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isParent ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}">
+                    ${isParent ? `ولي الأمر: ${escapeHTML(state.data.parentAccount.name)}` : `الطالب: ${escapeHTML(activeStudent?.name || '')}`}
+                  </span>
+                  <span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${state.isCloudConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'}">
+                    ${state.isCloudConnected ? '● متزامن سحابياً' : '● وضع محلي'}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500">
+                  ${activeStudent ? `${escapeHTML(activeStudent.grade)}${activeStudent.email ? ` • ${escapeHTML(activeStudent.email)}` : ''}` : 'نظام متابعة تقدم الطلاب والمناهج الذكي'}
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="openInstallAppGuideModal()" title="تثبيت كأيقونة على الهاتف" class="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-700 flex items-center gap-1.5">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">تثبيت كتطبيق</span>
+              </button>
+
+              ${isParent && students.length > 0 ? `
+                <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                  ${students.map(st => `
+                    <button
+                      type="button"
+                      onclick="selectActiveStudent('${st.id}')"
+                      class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${String(st.id) === String(state.selectedStudentId) ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}"
+                    >
+                      ${escapeHTML(st.name)}
+                    </button>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              <button onclick="handleLogout()" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span>خروج</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sub-Navigation Tabs -->
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-slate-100">
+            ${tabs.map(t => `
+              <button
+                type="button"
+                onclick="switchTab('${t.id}')"
+                class="px-4 py-3 text-xs font-extrabold border-b-2 whitespace-nowrap flex items-center gap-2 transition-all ${state.activeTab === t.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-800'}"
+              >
+                <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+                <span>${t.label}</span>
+              </button>
+            `).join('')}
+          </div>
+        </header>
+
+        <!-- Main Workspace Content -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+          ${renderActiveTabContent(isParent, activeStudent)}
+        </main>
+      `;
+    }
+
+    function renderActiveTabContent(isParent, activeStudent) {
+      if (state.data.students.length === 0 && state.activeTab !== 'settings') {
+        return `
+          <div class="bg-white rounded-3xl border border-dashed border-slate-300 p-10 text-center max-w-xl mx-auto my-8">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+              <i data-lucide="user-plus" class="w-7 h-7"></i>
+            </div>
+            <h2 class="text-lg font-extrabold text-slate-900">ابدأ بإضافة بيانات أبنائك</h2>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+              لم يتم إضافة أي طالب بعد. أضف حساب كل ابن (اسمه، مرحلته، بريده الإلكتروني للتقويم، كلمة مروره، وتاريخ امتحاناته).
+            </p>
+            <button onclick="openAddStudentModal()" class="mt-5 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-md">
+              + إضافة طالب جديد الآن
+            </button>
+          </div>
+        `;
+      }
+
+      switch (state.activeTab) {
+        case 'overview':
+          return renderOverviewTab(isParent, activeStudent);
+        case 'students':
+          return renderStudentsManagementTab();
+        case 'curriculum':
+          return renderCurriculumTab(isParent, activeStudent);
+        case 'schedule':
+          return renderScheduleTab(isParent, activeStudent);
+        case 'exams':
+          return renderExamsTab(isParent, activeStudent);
+        case 'settings':
+          return renderSettingsTab();
+        default:
+          return '';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 1: OVERVIEW & REPORTS
+    // -------------------------------------------------------------------------
+    function renderOverviewTab(isParent, activeStudent) {
+      if (!activeStudent) return '';
+      const stats = computeStudentStats(activeStudent);
+      const studentSubjects = state.data.subjects.filter(s => String(s.studentId) === String(activeStudent.id));
+      const studentSchedules = state.data.schedules.filter(sc => String(sc.studentId) === String(activeStudent.id) && !sc.completed);
+      const pendingAssignments = state.data.assignments.filter(a => String(a.studentId) === String(activeStudent.id) && a.status !== 'graded');
+
+      return `
+        <div class="space-y-6">
+          ${stats.isInactive24h ? `
+            <div class="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <span class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center">!</span>
+                <div>
+                  <div class="text-xs font-extrabold text-amber-950">تنبيه خمول: لم يتم تسجيل إنجاز جديد لـ ${escapeHTML(activeStudent.name)} خلال آخر 24 ساعة</div>
+                  <div class="text-[11px] text-amber-800 mt-0.5">المعدل المطلوب للانتهاء قبل المراجعة النهائية: <strong>${stats.requiredWeeklyPace} درس أسبوعياً</strong></div>
+                </div>
+              </div>
+              ${isParent ? `
+                <a href="${buildWhatsAppReminderUrl(activeStudent)}" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">
+                  💬 إرسال تذكير واتساب
+                </a>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          <!-- KPI Cards Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <div class="text-xs font-bold text-slate-500">نسبة الإنجاز الكلي</div>
+              <div class="text-3xl font-black text-indigo-600 mt-1">${stats.overallPercent}%</div>
+              <div class="w-full h-2 bg-slate-100 rounded-full mt-3 overflow-hidden">
+                <div class="h-full bg-indigo-600 rounded-full" style="width: ${stats.overallPercent}%"></div>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-2">مكتمل بالكامل: ${stats.completedLessons} من ${stats.totalLessons} درس</div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <div class="text-xs font-bold text-slate-500">المعدل الأسبوعي المطلوب</div>
+              <div class="text-3xl font-black text-slate-900 mt-1">${stats.requiredWeeklyPace} <span class="text-sm font-bold text-slate-500">درس/أسبوع</span></div>
+              <div class="text-[11px] text-slate-500 mt-3">المتبقي من المنهج: <strong>${stats.remainingLessons}</strong> درس</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">أسابيع الدراسة المتبقية: ${stats.weeksToFinishStudy ?? '-'} أسبوع</div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <div class="text-xs font-bold text-slate-500">العد التنازلي للامتحانات</div>
+              <div class="text-3xl font-black text-emerald-600 mt-1">${stats.daysToExam !== null ? `${stats.daysToExam} يوم` : 'غير محدد'}</div>
+              <div class="text-[11px] text-slate-500 mt-3">تاريخ الامتحانات: ${escapeHTML(activeStudent.examDate || '-')}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">فترة المراجعة النهائية: ${Number(activeStudent.revisionBufferDays ?? 30)} يوم</div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <div class="text-xs font-bold text-slate-500">المواعيد والامتحانات الجارية</div>
+              <div class="text-3xl font-black text-amber-600 mt-1">${studentSchedules.length + pendingAssignments.length}</div>
+              <div class="text-[11px] text-slate-500 mt-3">مواعيد قادمة: <strong>${studentSchedules.length}</strong></div>
+              <div class="text-[11px] text-slate-400 mt-0.5">امتحانات/تكليفات: ${pendingAssignments.length}</div>
+            </div>
+          </div>
+
+          <!-- Subjects Progress Breakdown -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h3 class="text-base font-extrabold text-slate-900">تقدم المواد الدراسية — ${escapeHTML(activeStudent.name)}</h3>
+              <button type="button" onclick="switchTab('curriculum')" class="text-xs font-bold text-indigo-600 hover:text-indigo-800">
+                فتح جدول الدروس والمراحل ←
+              </button>
+            </div>
+
+            ${studentSubjects.length === 0 ? `
+              <div class="text-center py-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                <p class="text-xs font-bold text-slate-600">لا توجد مواد أو دروس مضافة لهذا الطالب بعد.</p>
+                ${isParent ? `
+                  <button type="button" onclick="openImportCurriculumModal('${activeStudent.id}')" class="mt-3 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">
+                    + استيراد أو إضافة فهرس المنهج
+                  </button>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${studentSubjects.map(sub => {
+                  const subLessons = state.data.lessons.filter(l => String(l.subjectId) === String(sub.id));
+                  const pts = subLessons.reduce((acc, l) => {
+                    const st = l.stages || {};
+                    return acc + (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0) + (st.tested ? 1 : 0);
+                  }, 0);
+                  const pct = subLessons.length > 0 ? Math.round((pts / (subLessons.length * 4)) * 100) : 0;
+                  return `
+                    <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <div>
+                          <div class="text-sm font-extrabold text-slate-900">${escapeHTML(sub.title)}</div>
+                          <div class="text-[11px] text-slate-500">${escapeHTML(sub.platform || '')} • ${subLessons.length} درس</div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-800">${pct}%</span>
+                      </div>
+                      <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                        <div class="h-full bg-indigo-600 rounded-full" style="width: ${pct}%"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 2: STUDENTS MANAGEMENT (PARENT ONLY)
+    // -------------------------------------------------------------------------
+    function renderStudentsManagementTab() {
+      const students = state.data.students || [];
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">إدارة حسابات الأبناء وبياناتهم</h2>
+              <p class="text-xs text-slate-500 mt-0.5">إضافة الطلاب، تعديل البريد الإلكتروني المرتبط بالتقويم، كلمات المرور، وتواريخ الامتحانات</p>
+            </div>
+            <button type="button" onclick="openAddStudentModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs">
+              + إضافة طالب جديد
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${students.map(st => {
+              const stats = computeStudentStats(st);
+              return `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 class="text-base font-extrabold text-slate-900">${escapeHTML(st.name)}</h3>
+                      <p class="text-xs text-slate-500">${escapeHTML(st.grade)}</p>
+                      ${st.email ? `<p class="text-xs font-mono text-indigo-700 mt-1" dir="ltr">${escapeHTML(st.email)}</p>` : `<p class="text-[11px] text-amber-600 mt-1">لم يُضف بريد إلكتروني للطالب بعد</p>`}
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-black bg-indigo-50 text-indigo-700">${stats.overallPercent}%</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <div><span class="text-slate-400">كلمة المرور:</span> <strong class="text-slate-800">${escapeHTML(st.password)}</strong></div>
+                    <div><span class="text-slate-400">الامتحانات:</span> <strong class="text-slate-800">${escapeHTML(st.examDate || '-')}</strong></div>
+                    <div><span class="text-slate-400">المعدل المطلوب:</span> <strong class="text-slate-800">${stats.requiredWeeklyPace} درس/أسبوع</strong></div>
+                    <div><span class="text-slate-400">تبادل الملفات:</span> <strong class="${st.enableFiles ? 'text-emerald-700' : 'text-slate-500'}">${st.enableFiles ? 'مفعّل' : 'موقوف'}</strong></div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <div class="flex items-center gap-2">
+                      <button type="button" onclick="openEditStudentModal('${st.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+                        ✏️ تعديل البيانات
+                      </button>
+                      <button type="button" onclick="toggleStudentFilesFeature('${st.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">
+                        ${st.enableFiles ? 'إخفاء الملفات' : 'تفعيل الملفات'}
+                      </button>
+                    </div>
+                    <button type="button" onclick="deleteStudent('${st.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+                      حذف
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 3: CURRICULUM & LESSONS TRACKING
+    // -------------------------------------------------------------------------
+    function renderCurriculumTab(isParent, activeStudent) {
+      if (!activeStudent) return '';
+      const subjects = state.data.subjects.filter(s => String(s.studentId) === String(activeStudent.id));
+      const activeSubject = subjects.find(s => String(s.id) === String(state.selectedSubjectId)) || subjects[0] || null;
+      const lessons = activeSubject
+        ? state.data.lessons.filter(l => String(l.subjectId) === String(activeSubject.id))
+        : [];
+
+      return `
+        <div class="space-y-5">
+          <!-- Header & Import Controls -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-extrabold text-slate-900">فهارس المناهج ومتابعة المراحل الأربع — ${escapeHTML(activeStudent.name)}</h2>
+              <p class="text-xs text-slate-500 mt-0.5">المراحل الأربعة لكل درس: مشاهدة الحصة ← حل الواجب ← المراجعة ← الامتحان الجزئي</p>
+            </div>
+            ${isParent ? `
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="downloadCurriculumTemplate()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+                  ⬇ قالب Excel
+                </button>
+                <button type="button" onclick="openImportCurriculumModal('${activeStudent.id}')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs">
+                  + استيراد / لصق فهرس منهج
+                </button>
+              </div>
+            ` : ''}
+          </div>
+
+          ${isParent ? `
+            <form onsubmit="addSubjectQuick(event, '${activeStudent.id}')" class="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <input type="text" name="title" required placeholder="اسم المادة (مثال: الفيزياء)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input type="text" name="platform" placeholder="المنصة أو المدرس" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input type="text" name="teacher" placeholder="ملاحظة إضافية (اختياري)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">+ إضافة مادة جديدة</button>
+            </form>
+          ` : ''}
+
+          <!-- Subjects Pills -->
+          ${subjects.length > 0 ? `
+            <div class="flex items-center gap-2 overflow-x-auto pb-1">
+              ${subjects.map(sub => {
+                const isSelected = activeSubject && String(sub.id) === String(activeSubject.id);
+                return `
+                  <button
+                    type="button"
+                    data-subject-id="${sub.id}"
+                    class="px-4 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap border transition-all ${isSelected ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}"
+                  >
+                    ${escapeHTML(sub.title)}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+
+          ${activeSubject ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">${escapeHTML(activeSubject.title)}</h3>
+                  <p class="text-[11px] text-slate-500">${escapeHTML(activeSubject.platform || 'منصة أونلاين')} • إجمالي الدروس: ${lessons.length}</p>
+                </div>
+              </div>
+
+              ${isParent ? `
+                <form onsubmit="addSingleLessonQuick(event, '${activeStudent.id}', '${activeSubject.id}')" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+                  <input type="text" name="unit" placeholder="الوحدة / الفصل (مثال: الفصل الأول)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <input type="text" name="title" required placeholder="عنوان الدرس الجديد *" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">+ إضافة درس للمادة</button>
+                </form>
+              ` : ''}
+
+              ${lessons.length === 0 ? `
+                <p class="text-xs text-slate-400 text-center py-6">لا توجد دروس مسجلة في هذه المادة بعد.</p>
+              ` : `
+                <div class="overflow-x-auto">
+                  <table class="w-full text-right border-collapse">
+                    <thead>
+                      <tr class="border-b border-slate-200 text-[11px] font-extrabold text-slate-500 bg-slate-50/70">
+                        <th class="py-3 px-3 rounded-tr-xl">الدرس والوحدة</th>
+                        <th class="py-3 px-2 text-center">مشاهدة</th>
+                        <th class="py-3 px-2 text-center">الواجب</th>
+                        <th class="py-3 px-2 text-center">مراجعة</th>
+                        <th class="py-3 px-2 text-center">امتحان</th>
+                        <th class="py-3 px-2">درجة / حالة</th>
+                        <th class="py-3 px-3 rounded-tl-xl text-left">مرفقات / اعتماد</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-xs">
+                      ${lessons.map(l => {
+                        const st = l.stages || {};
+                        const pts = (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0) + (st.tested ? 1 : 0);
+                        const locked = Boolean(l.lockedByParent);
+                        return `
+                          <tr class="hover:bg-slate-50/60">
+                            <td class="py-3 px-3">
+                              <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                                ${locked ? '<span title="معتمد ومقفل من ولي الأمر">🔒</span>' : ''}
+                                <span>${escapeHTML(l.title)}</span>
+                              </div>
+                              <div class="text-[11px] text-slate-400">${escapeHTML(l.unit || '')} • ${Math.round((pts / 4) * 100)}%</div>
+                            </td>
+                            ${['watched', 'homework', 'reviewed', 'tested'].map(k => `
+                              <td class="py-3 px-2 text-center">
+                                <button
+                                  type="button"
+                                  onclick="toggleLessonStage('${l.id}', '${k}')"
+                                  class="w-7 h-7 rounded-lg font-bold text-xs transition-all ${st[k] ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}"
+                                >
+                                  ${st[k] ? '✓' : '○'}
+                                </button>
+                              </td>
+                            `).join('')}
+                            <td class="py-3 px-2">
+                              <input
+                                type="text"
+                                value="${escapeHTML(l.examScore || '')}"
+                                placeholder="مثال: 18/20"
+                                onchange="updateLessonSelectField('${l.id}', 'examScore', this.value)"
+                                class="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white outline-none focus:ring-2 focus:ring-indigo-500"
+                              />
+                            </td>
+                            <td class="py-3 px-3 text-left">
+                              <div class="inline-flex items-center gap-1.5">
+                                <button type="button" onclick="openAttachLessonResourceModal('${l.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">
+                                  📎 ${l.resourceTitle ? 'عرض/تعديل مرفق' : 'إرفاق'}
+                                </button>
+                                ${isParent ? `
+                                  <button type="button" onclick="toggleLessonLock('${l.id}')" class="px-2.5 py-1.5 rounded-lg ${locked ? 'bg-amber-100 text-amber-800' : 'bg-indigo-50 text-indigo-700'} text-[11px] font-bold">
+                                    ${locked ? 'فك القفل' : 'اعتماد'}
+                                  </button>
+                                ` : ''}
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 4: SCHEDULE & CALENDAR (LINKED WITH STUDENT EMAIL)
+    // -------------------------------------------------------------------------
+    function renderScheduleTab(isParent, activeStudent) {
+      if (!activeStudent) return '';
+      const items = state.data.schedules.filter(sc => String(sc.studentId) === String(activeStudent.id));
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">جدول المذاكرة والبث المباشر — ${escapeHTML(activeStudent.name)}</h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  إضافة المواعيد ومزامنتها مع تقويم جوجل أو ملف (.ics)
+                  ${activeStudent.email ? ` • البريد المربوط: <strong class="text-indigo-700" dir="ltr">${escapeHTML(activeStudent.email)}</strong>` : ' • يُنصح بإضافة البريد الإلكتروني للطالب من تبويب الأبناء'}
+                </p>
+              </div>
+            </div>
+
+            <form onsubmit="handleAddScheduleItem(event, '${activeStudent.id}')" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-2">
+              <input type="text" name="title" required placeholder="عنوان الحصة أو المذاكرة *" class="lg:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input type="date" name="date" required class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input type="time" name="time" value="18:00" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+              <input type="url" name="link" dir="ltr" placeholder="رابط البث / Zoom (اختياري)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-left outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="submit" class="sm:col-span-2 lg:col-span-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs">
+                + إضافة موعد إلى الجدول
+              </button>
+            </form>
+          </div>
+
+          <div class="space-y-3">
+            ${items.length === 0 ? `
+              <div class="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center text-xs text-slate-500">
+                لا توجد مواعيد مجدولة لهذا الطالب حالياً.
+              </div>
+            ` : items.map(sc => `
+              <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <button
+                    type="button"
+                    onclick="toggleScheduleCompleted('${sc.id}')"
+                    class="mt-0.5 w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center ${sc.completed ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}"
+                  >
+                    ${sc.completed ? '✓' : ''}
+                  </button>
+                  <div>
+                    <div class="text-sm font-extrabold ${sc.completed ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHTML(sc.title)}</div>
+                    <div class="text-xs text-slate-500 mt-0.5">📅 ${escapeHTML(sc.date)} • ⏰ ${escapeHTML(sc.time || '')}</div>
+                    ${sc.link ? `<a href="${escapeHTML(sc.link)}" target="_blank" rel="noopener" class="inline-block text-xs font-bold text-indigo-600 hover:underline mt-1">🔗 فتح رابط الحصة / البث</a>` : ''}
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <a href="${buildGoogleCalendarUrl(sc, activeStudent)}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold">
+                    📆 تقويم جوجل
+                  </a>
+                  <button type="button" onclick="downloadScheduleICS('${sc.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+                    ⬇ ملف (.ics)
+                  </button>
+                  <button type="button" onclick="deleteScheduleItem('${sc.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+                    حذف
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 5: EXAMS & ASSIGNMENTS EXCHANGE
+    // -------------------------------------------------------------------------
+    function renderExamsTab(isParent, activeStudent) {
+      if (!activeStudent) return '';
+      const list = state.data.assignments.filter(a => String(a.studentId) === String(activeStudent.id));
+
+      return `
+        <div class="space-y-6">
+          ${isParent ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <h2 class="text-base font-extrabold text-slate-900">إرسال امتحان أو تكليف جديد إلى ${escapeHTML(activeStudent.name)}</h2>
+              <form onsubmit="handleAddAssignment(event, '${activeStudent.id}')" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <input type="text" name="subjectTitle" required placeholder="اسم المادة *" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="text" name="title" required placeholder="عنوان الامتحان أو التكليف *" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="date" name="dueDate" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="url" name="examUrl" dir="ltr" placeholder="رابط خارجي (Drive / اختبار)" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs text-left outline-none focus:ring-2 focus:ring-indigo-500" />
+                <div class="sm:col-span-2 lg:col-span-2">
+                  <input type="file" name="examFile" accept=".pdf,.png,.jpg,.jpeg" class="block w-full text-xs text-slate-600 file:ml-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-100 file:text-slate-700" />
+                </div>
+                <button type="submit" class="sm:col-span-2 lg:col-span-2 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs">
+                  + إرسال الامتحان للطالب
+                </button>
+              </form>
+            </div>
+          ` : ''}
+
+          <div class="space-y-4">
+            ${list.length === 0 ? `
+              <div class="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center text-xs text-slate-500">
+                لا توجد امتحانات أو ملفات مرسلة لهذا الطالب حالياً.
+              </div>
+            ` : list.map(asg => {
+              const statusBadge = asg.status === 'graded'
+                ? 'bg-emerald-100 text-emerald-800'
+                : asg.status === 'submitted'
+                  ? 'bg-indigo-100 text-indigo-800'
+                  : 'bg-amber-100 text-amber-800';
+              const statusLabel = asg.status === 'graded'
+                ? `تم التصحيح (${asg.grade || 'معتمد'})`
+                : asg.status === 'submitted'
+                  ? 'تم التسليم — بانتظار التصحيح'
+                  : 'بانتظار حل الطالب';
+
+              return `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <span class="text-[11px] font-bold text-indigo-600">${escapeHTML(asg.subjectTitle)}</span>
+                      <h3 class="text-sm font-extrabold text-slate-900">${escapeHTML(asg.title)}</h3>
+                      ${asg.dueDate ? `<p class="text-[11px] text-slate-500 mt-0.5">آخر موعد للتسليم: ${escapeHTML(asg.dueDate)}</p>` : ''}
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="px-3 py-1 rounded-full text-xs font-bold ${statusBadge}">${escapeHTML(statusLabel)}</span>
+                      ${isParent ? `
+                        <button type="button" onclick="deleteAssignment('${asg.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">حذف</button>
+                      ` : ''}
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-3 text-xs">
+                    ${asg.examUrl ? `<a href="${escapeHTML(asg.examUrl)}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 font-bold hover:bg-indigo-100">🔗 فتح رابط الامتحان</a>` : ''}
+                    ${asg.examFileData ? `<a href="${asg.examFileData}" download="${escapeHTML(asg.examFileName || 'exam.pdf')}" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 font-bold hover:bg-slate-200">📄 تحميل ورقة الامتحان (${escapeHTML(asg.examFileName || 'ملف')})</a>` : ''}
+                    ${asg.answerFileData ? `<a href="${asg.answerFileData}" download="${escapeHTML(asg.answerFileName || 'answer.pdf')}" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-100">📥 تحميل إجابة الطالب (${escapeHTML(asg.answerFileName || 'ملف')})</a>` : ''}
+                  </div>
+
+                  ${asg.answerNote ? `
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-700">
+                      <strong>ملاحظة الطالب عند التسليم:</strong> ${escapeHTML(asg.answerNote)}
+                    </div>
+                  ` : ''}
+
+                  ${asg.feedback ? `
+                    <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950">
+                      <strong>ملاحظات التصحيح من ولي الأمر:</strong> ${escapeHTML(asg.feedback)}
+                    </div>
+                  ` : ''}
+
+                  ${!isParent && asg.status !== 'graded' ? `
+                    <form onsubmit="handleSubmitAssignmentAnswer(event, '${asg.id}')" class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input type="text" name="answerNote" placeholder="ملاحظة أو ملخص حلك..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+                      <input type="file" name="answerFile" accept=".pdf,.png,.jpg,.jpeg" class="text-xs text-slate-600 file:ml-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-100" />
+                      <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">تسليم الإجابة</button>
+                    </form>
+                  ` : ''}
+
+                  ${isParent ? `
+                    <form onsubmit="handleGradeAssignment(event, '${asg.id}')" class="pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input type="text" name="grade" value="${escapeHTML(asg.grade || '')}" placeholder="الدرجة (مثال: 19/20)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+                      <input type="text" name="feedback" value="${escapeHTML(asg.feedback || '')}" placeholder="ملاحظات التصحيح للطالب..." class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+                      <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">حفظ الدرجة والملاحظات</button>
+                    </form>
+                  ` : ''}
+                </div>
+              `;
+            })}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 6: BACKUP & SETTINGS (PARENT ONLY)
+    // -------------------------------------------------------------------------
+    function renderSettingsTab() {
+      const savedConfigStr = localStorage.getItem(SAVED_FIREBASE_CONFIG_KEY) || '';
+      return `
+        <div class="max-w-2xl mx-auto space-y-5">
+          <!-- Cloud Sync Configuration (Parent Only) -->
+          <div class="bg-white rounded-2xl border border-indigo-200 p-6 space-y-4 shadow-2xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-base font-extrabold text-slate-900">☁️ الربط السحابي والمزامنة اللحظية (خاص بولي الأمر فقط)</h3>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${state.isCloudConnected ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${state.isCloudConnected ? '● متصل بالسحابة ومتزامن' : '● وضع محلي (غير مربوط بالسحابة)'}
+              </span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              الصق كود <code dir="ltr" class="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-indigo-700">firebaseConfig</code> من إعدادات مشروعك في Firebase أدناه لتتزامن البيانات لحظياً بين هاتفك وأجهزة أبنائك. <strong>(هذا القسم مخفي تماماً عن حسابات الأبناء)</strong>.
+            </p>
+            <form onsubmit="handleSaveFirebaseConfig(event)" class="space-y-3">
+              <textarea
+                name="firebaseConfigRaw"
+                dir="ltr"
+                rows="6"
+                required
+                placeholder='const firebaseConfig = {&#10;  apiKey: "AIzaSy...",&#10;  authDomain: "mutabi-app.firebaseapp.com",&#10;  projectId: "mutabi-app",&#10;  storageBucket: "mutabi-app.appspot.com",&#10;  messagingSenderId: "...",&#10;  appId: "..."&#10;};'
+                class="w-full p-3.5 rounded-xl border border-slate-300 font-mono text-xs text-left bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
+              >${escapeHTML(savedConfigStr)}</textarea>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs">
+                  حفظ وتفعيل المزامنة السحابية
+                </button>
+                ${savedConfigStr ? `
+                  <button type="button" onclick="handleDisconnectFirebase()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                    فصل الربط السحابي
+                  </button>
+                ` : ''}
+              </div>
+            </form>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <h3 class="text-base font-extrabold text-slate-900">💾 النسخ الاحتياطي ونقل البيانات بين الأجهزة</h3>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              يمكنك تصدير جميع بيانات الأبناء والمناهج والجداول في ملف واحد (JSON) للاحتفاظ بنسخة آمنة أو نقلها إلى جهاز آخر بضغطة زر.
+            </p>
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+              <button onclick="exportFullBackupJSON()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+                ⬇ تصدير نسخة احتياطية كاملة (JSON)
+              </button>
+              <label class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">
+                ⬆ استيراد نسخة احتياطية (JSON)
+                <input type="file" accept=".json" onchange="importFullBackupJSON(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-rose-200 p-6 space-y-3">
+            <h3 class="text-base font-extrabold text-rose-700">⚠️ تصفير المنصة (إعادة الضبط)</h3>
+            <p class="text-xs text-slate-500">
+              استخدم هذا الخيار إذا أردت مسح جميع البيانات والبدء من جديد (مثلاً عند تجهيز المنصة لعرضها على ولي أمر آخر).
+            </p>
+            <button onclick="confirmFactoryReset()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+              مسح جميع البيانات والبدء من الصفر
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      initPWAAppIconAndManifest();
+      initAppData();
+    });
+  </script>
+</body>
+</html>
