@@ -25,11 +25,84 @@
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
+    :root {
+      --bg-page: #f8fafc;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --border-color: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --anim-speed: 0.28s;
+    }
+
+    html.dark {
+      --bg-page: #090d16;
+      --bg-surface: #111827;
+      --bg-subtle: #1e293b;
+      --border-color: #1f2937;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
     body {
       font-family: 'Cairo', 'Inter', sans-serif;
-      background-color: #f8fafc;
-      color: #0f172a;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      transition: background-color var(--anim-speed) ease, color var(--anim-speed) ease;
     }
+
+    /* Dark Mode Overrides for Tailwind Utility Classes */
+    html.dark .bg-white { background-color: var(--bg-surface) !important; }
+    html.dark .bg-slate-50,
+    html.dark .bg-slate-50\/50,
+    html.dark .bg-slate-50\/60,
+    html.dark .bg-slate-50\/70 { background-color: #161f33 !important; }
+    html.dark .bg-slate-100 { background-color: #1e293b !important; }
+    html.dark .border-slate-100,
+    html.dark .border-slate-200,
+    html.dark .border-slate-200\/70,
+    html.dark .border-slate-200\/80,
+    html.dark .border-slate-300 { border-color: #263248 !important; }
+    html.dark .text-slate-900,
+    html.dark .text-slate-800 { color: #f1f5f9 !important; }
+    html.dark .text-slate-700,
+    html.dark .text-slate-600 { color: #cbd5e1 !important; }
+    html.dark .text-slate-500,
+    html.dark .text-slate-400 { color: #94a3b8 !important; }
+    html.dark input,
+    html.dark select,
+    html.dark textarea {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+
+    /* Smooth Motion & Micro-Interactions */
+    body.motion-enabled .motion-card {
+      animation: mutabiFadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+      transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+    }
+    body.motion-enabled .motion-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.12);
+    }
+    body.motion-enabled button,
+    body.motion-enabled a {
+      transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+    body.motion-enabled button:active {
+      transform: scale(0.97);
+    }
+    body.motion-reduced * {
+      animation: none !important;
+      transition: none !important;
+    }
+
+    @keyframes mutabiFadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
     .ltr-input {
       direction: ltr;
       text-align: left;
@@ -40,14 +113,14 @@
       height: 6px;
     }
     ::-webkit-scrollbar-track {
-      background: #f1f5f9;
+      background: var(--bg-subtle);
     }
     ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
+      background: #64748b;
       border-radius: 9999px;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: #94a3b8;
+      background: #4f46e5;
     }
   </style>
 </head>
@@ -203,10 +276,99 @@
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'mutabi-saas-default';
     const LOCAL_FALLBACK_KEY = 'mutabi_offline_workspace_v3';
     const SAVED_FIREBASE_CONFIG_KEY = 'mutabi_custom_firebase_config_v1';
+    const UI_PREFS_KEY = 'mutabi_ui_preferences_v1';
     let db = null;
     let auth = null;
     let firebaseReady = false;
     let unsubscribeSnapshot = null;
+
+    // UI Preferences (Theme: light/dark, Motion: true/false, Accent: indigo/emerald/amber/rose)
+    const uiPrefs = {
+      theme: 'light',
+      motion: true
+    };
+
+    function loadUIPreferences() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || '{}');
+        if (saved.theme === 'dark' || saved.theme === 'light') {
+          uiPrefs.theme = saved.theme;
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          uiPrefs.theme = 'dark';
+        }
+        if (typeof saved.motion === 'boolean') {
+          uiPrefs.motion = saved.motion;
+        }
+      } catch (_) {}
+      applyUIPreferences();
+    }
+
+    function applyUIPreferences() {
+      const html = document.documentElement;
+      const body = document.body;
+      if (uiPrefs.theme === 'dark') {
+        html.classList.add('dark');
+      } else {
+        html.classList.remove('dark');
+      }
+      if (body) {
+        body.classList.toggle('motion-enabled', uiPrefs.motion);
+        body.classList.toggle('motion-reduced', !uiPrefs.motion);
+      }
+      localStorage.setItem(UI_PREFS_KEY, JSON.stringify(uiPrefs));
+    }
+
+    window.toggleThemeMode = function () {
+      uiPrefs.theme = uiPrefs.theme === 'dark' ? 'light' : 'dark';
+      applyUIPreferences();
+      renderApp();
+      showToast(uiPrefs.theme === 'dark' ? '🌙 تم تفعيل الوضع الليلي المريح للعين' : '☀️ تم تفعيل الوضع النهاري المشرق', 'info');
+    };
+
+    window.toggleMotionEffects = function () {
+      uiPrefs.motion = !uiPrefs.motion;
+      applyUIPreferences();
+      renderApp();
+      showToast(uiPrefs.motion ? '✨ تم تفعيل الحركات والتأثيرات التفاعلية' : '⚡ تم تفعيل الوضع السريع بدون حركات', 'info');
+    };
+
+    window.openDisplaySettingsModal = function () {
+      openModal(`
+        <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">🎨 إعدادات المظهر والحركة</h3>
+            <p class="text-xs text-slate-500 mt-0.5">تُحفظ تفضيلاتك تلقائياً على هذا الجهاز</p>
+          </div>
+          <button onclick="closeModal()" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100">✕</button>
+        </div>
+
+        <div class="space-y-4">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">وضع الإضاءة (ليلي / نهاري)</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">اختر المظهر الأنسب للمذاكرة ليلاً أو نهاراً</div>
+            </div>
+            <button type="button" onclick="toggleThemeMode(); openDisplaySettingsModal();" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow-xs">
+              ${uiPrefs.theme === 'dark' ? '☀️ التبديل للنهاري' : '🌙 التبديل لليلي'}
+            </button>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">الحركات والتأثيرات الناعمة</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">تحريك البطاقات والأزرار بسلاسة عند التفاعل</div>
+            </div>
+            <button type="button" onclick="toggleMotionEffects(); openDisplaySettingsModal();" class="px-4 py-2 rounded-xl ${uiPrefs.motion ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-800'} text-xs font-bold">
+              ${uiPrefs.motion ? '✨ مفعّلة' : '⚡ متوقفة'}
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-5 pt-3 border-t border-slate-100 flex justify-end">
+          <button onclick="closeModal()" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">إغلاق</button>
+        </div>
+      `);
+    };
 
     // Application Reactive State (Starts 100% Empty)
     const state = {
@@ -1644,6 +1806,16 @@
             </div>
 
             <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="toggleThemeMode()" title="تبديل الوضع الليلي / النهاري" class="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="${uiPrefs.theme === 'dark' ? 'sun' : 'moon'}" class="w-4 h-4 text-indigo-600"></i>
+                <span class="hidden md:inline">${uiPrefs.theme === 'dark' ? 'نهاري' : 'ليلي'}</span>
+              </button>
+
+              <button type="button" onclick="openDisplaySettingsModal()" title="إعدادات المظهر والحركة" class="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
+                <span class="hidden lg:inline">المظهر</span>
+              </button>
+
               <button type="button" onclick="openInstallAppGuideModal()" title="تثبيت كأيقونة على الهاتف" class="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-700 flex items-center gap-1.5">
                 <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
                 <span class="hidden sm:inline">تثبيت كتطبيق</span>
@@ -1759,7 +1931,7 @@
 
           <!-- KPI Cards Grid -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <div class="motion-card bg-white rounded-2xl border border-slate-200 p-5">
               <div class="text-xs font-bold text-slate-500">نسبة الإنجاز الكلي</div>
               <div class="text-3xl font-black text-indigo-600 mt-1">${stats.overallPercent}%</div>
               <div class="w-full h-2 bg-slate-100 rounded-full mt-3 overflow-hidden">
@@ -1768,21 +1940,21 @@
               <div class="text-[11px] text-slate-400 mt-2">مكتمل بالكامل: ${stats.completedLessons} من ${stats.totalLessons} درس</div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <div class="motion-card bg-white rounded-2xl border border-slate-200 p-5">
               <div class="text-xs font-bold text-slate-500">المعدل الأسبوعي المطلوب</div>
               <div class="text-3xl font-black text-slate-900 mt-1">${stats.requiredWeeklyPace} <span class="text-sm font-bold text-slate-500">درس/أسبوع</span></div>
               <div class="text-[11px] text-slate-500 mt-3">المتبقي من المنهج: <strong>${stats.remainingLessons}</strong> درس</div>
               <div class="text-[11px] text-slate-400 mt-0.5">أسابيع الدراسة المتبقية: ${stats.weeksToFinishStudy ?? '-'} أسبوع</div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <div class="motion-card bg-white rounded-2xl border border-slate-200 p-5">
               <div class="text-xs font-bold text-slate-500">العد التنازلي للامتحانات</div>
               <div class="text-3xl font-black text-emerald-600 mt-1">${stats.daysToExam !== null ? `${stats.daysToExam} يوم` : 'غير محدد'}</div>
               <div class="text-[11px] text-slate-500 mt-3">تاريخ الامتحانات: ${escapeHTML(activeStudent.examDate || '-')}</div>
               <div class="text-[11px] text-slate-400 mt-0.5">فترة المراجعة النهائية: ${Number(activeStudent.revisionBufferDays ?? 30)} يوم</div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <div class="motion-card bg-white rounded-2xl border border-slate-200 p-5">
               <div class="text-xs font-bold text-slate-500">المواعيد والامتحانات الجارية</div>
               <div class="text-3xl font-black text-amber-600 mt-1">${studentSchedules.length + pendingAssignments.length}</div>
               <div class="text-[11px] text-slate-500 mt-3">مواعيد قادمة: <strong>${studentSchedules.length}</strong></div>
@@ -2291,6 +2463,7 @@
 
     // Boot Application
     window.addEventListener('DOMContentLoaded', () => {
+      loadUIPreferences();
       initPWAAppIconAndManifest();
       initAppData();
     });
