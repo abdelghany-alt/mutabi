@@ -274,6 +274,43 @@
       }
     };
 
+    // Global UI Navigation & Filter Helpers (exposed explicitly on window)
+    window.switchTab = function (tabId) {
+      state.activeTab = tabId;
+      renderApp();
+    };
+
+    window.selectStudentAndTab = function (studentId, tabId = null) {
+      state.selectedStudentId = String(studentId);
+      state.groupFilter = 'all';
+      state.monthFilter = 'all';
+      ensureValidSelection();
+      if (tabId) state.activeTab = tabId;
+      renderApp();
+    };
+
+    window.setTermFilter = function (termId) {
+      state.termFilter = termId;
+      ensureValidSelection();
+      renderApp();
+    };
+
+    window.setMonthFilter = function (monthVal) {
+      state.monthFilter = monthVal;
+      renderApp();
+    };
+
+    window.setGroupFilter = function (groupVal) {
+      state.groupFilter = groupVal;
+      ensureValidSelection();
+      renderApp();
+    };
+
+    window.toggleGroupCollapse = function (groupName) {
+      state.collapsedGroups[groupName] = !state.collapsedGroups[groupName];
+      renderApp();
+    };
+
     function getAcademicYearStartISO() {
       const now = new Date();
       const year = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
@@ -1232,24 +1269,87 @@
     };
 
     // =========================================================================
-    // 8. EXCEL IMPORT WITH REPLACE OR APPEND CHOICE (PER STUDENT)
+    // 8. EXCEL IMPORT WITH SHEET SELECTION & REPLACE/APPEND CHOICE (PER STUDENT)
     // =========================================================================
-    let pendingExcelBatch = null;
+    let pendingExcelWorkbook = null;
 
     window.downloadExcelTemplate = function () {
       if (!window.XLSX) return;
       const wb = XLSX.utils.book_new();
       const sampleRows = [
         ['المادة', 'المجموعة', 'الترم', 'الشهر', 'الوحدة', 'الدرس', 'المدرس', 'رقم_الهاتف'],
-        ['العلوم', 'العلوم والرياضيات', 'الترم الأول', 'أكتوبر', 'الوحدة الأولى', 'الحركة في اتجاه واحد', 'أ. محمود سالم', '01000000001'],
-        ['الرياضيات', 'العلوم والرياضيات', 'الترم الأول', 'أكتوبر', 'الجبر', 'حاصل الضرب الديكارتي', 'أ. سارة علي', '01000000002'],
+        ['العلوم', 'العلوم والرياضيات', 'الترم الأول', 'أكتوبر', 'الوحدة الأولى', 'الحركة في اتجاه واحد', '', ''],
+        ['الرياضيات', 'العلوم والرياضيات', 'الترم الأول', 'أكتوبر', 'الجبر', 'حاصل الضرب الديكارتي', '', ''],
         ['اللغة العربية', 'المواد الأساسية', 'الترم الأول', 'سبتمبر', 'النحو', 'المنادى وأنواعه', '', '']
       ];
       const ws = XLSX.utils.aoa_to_sheet(sampleRows);
-      XLSX.utils.book_append_sheet(wb, ws, 'منهج_الطالب');
+      XLSX.utils.book_append_sheet(wb, ws, 'منهج_السنة_الدراسية');
       XLSX.writeFile(wb, 'قالب_منهج_متابع.xlsx');
       showToast('تم تحميل قالب Excel بنجاح.', 'success');
     };
+
+    function parseExcelSheetsForStudent(wb, selectedSheetName, studentId) {
+      const targetSheets = selectedSheetName === '__ALL__' ? wb.SheetNames : [selectedSheetName];
+      const parsedSubjects = [];
+      const parsedLessons = [];
+      const subLookup = new Map();
+
+      targetSheets.forEach(sheetName => {
+        const sheet = wb.Sheets[sheetName];
+        if (!sheet) return;
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        rows.forEach((row, idx) => {
+          const subTitle = String(row['المادة'] || row['Subject'] || (selectedSheetName === '__ALL__' ? sheetName : '') || '').trim();
+          if (!subTitle) return;
+
+          const groupName = String(row['المجموعة'] || row['Group'] || 'المواد الأساسية').trim() || 'المواد الأساسية';
+          const rawTerm = String(row['الترم'] || '').trim();
+          const term = (rawTerm.includes('ثان') || rawTerm === '2') ? 'term2' : 'term1';
+          const planMonth = ACADEMIC_MONTHS.includes(String(row['الشهر'] || '').trim()) ? String(row['الشهر']).trim() : '';
+          const unit = String(row['الوحدة'] || row['Unit'] || 'الوحدة الأولى').trim();
+          const lessonTitle = String(row['الدرس'] || row['Lesson'] || '').trim();
+          const teacherName = String(row['المدرس'] || row['Teacher'] || '').trim();
+          const teacherPhone = String(row['رقم_الهاتف'] || row['Phone'] || '').trim();
+
+          const key = `${groupName}__${subTitle}__${term}`;
+          let subObj = subLookup.get(key);
+          if (!subObj) {
+            subObj = {
+              id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+              studentId: String(studentId),
+              title: subTitle,
+              groupName,
+              order: parsedSubjects.length,
+              term,
+              studyMode: teacherName ? 'center' : 'online',
+              platform: teacherName ? 'سنتر تعليمي / مدرس خاص' : 'منصة أونلاين',
+              teachers: teacherName ? [{ name: teacherName, phone: teacherPhone }] : []
+            };
+            subLookup.set(key, subObj);
+            parsedSubjects.push(subObj);
+          }
+
+          if (lessonTitle) {
+            parsedLessons.push({
+              id: 'les_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+              studentId: String(studentId),
+              subjectId: subObj.id,
+              term,
+              planMonth,
+              unit,
+              title: lessonTitle,
+              order: parsedLessons.length + 1,
+              stages: { watched: false, homework: false, reviewed: false, tested: false },
+              stageDates: {},
+              examScore: '',
+              lockedByParent: false
+            });
+          }
+        });
+      });
+
+      return { parsedSubjects, parsedLessons };
+    }
 
     window.handleExcelFileSelected = function (event) {
       const file = event.target.files?.[0];
@@ -1263,68 +1363,12 @@
       reader.onload = function (e) {
         try {
           const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-          const parsedSubjects = [];
-          const parsedLessons = [];
-          const subLookup = new Map();
-
-          wb.SheetNames.forEach(sheetName => {
-            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
-            rows.forEach((row, idx) => {
-              const subTitle = String(row['المادة'] || row['Subject'] || sheetName || '').trim();
-              if (!subTitle) return;
-
-              const groupName = String(row['المجموعة'] || row['Group'] || 'المواد الأساسية').trim() || 'المواد الأساسية';
-              const rawTerm = String(row['الترم'] || '').trim();
-              const term = (rawTerm.includes('ثان') || rawTerm === '2') ? 'term2' : 'term1';
-              const planMonth = ACADEMIC_MONTHS.includes(String(row['الشهر'] || '').trim()) ? String(row['الشهر']).trim() : '';
-              const unit = String(row['الوحدة'] || row['Unit'] || 'الوحدة الأولى').trim();
-              const lessonTitle = String(row['الدرس'] || row['Lesson'] || '').trim();
-              const teacherName = String(row['المدرس'] || row['Teacher'] || '').trim();
-              const teacherPhone = String(row['رقم_الهاتف'] || row['Phone'] || '').trim();
-
-              const key = `${groupName}__${subTitle}__${term}`;
-              let subObj = subLookup.get(key);
-              if (!subObj) {
-                subObj = {
-                  id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-                  studentId,
-                  title: subTitle,
-                  groupName,
-                  order: parsedSubjects.length,
-                  term,
-                  studyMode: teacherName ? 'center' : 'online',
-                  platform: teacherName ? 'سنتر تعليمي / مدرس خاص' : 'منصة أونلاين',
-                  teachers: teacherName ? [{ name: teacherName, phone: teacherPhone }] : []
-                };
-                subLookup.set(key, subObj);
-                parsedSubjects.push(subObj);
-              }
-
-              if (lessonTitle) {
-                parsedLessons.push({
-                  id: 'les_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
-                  studentId,
-                  subjectId: subObj.id,
-                  term,
-                  planMonth,
-                  unit,
-                  title: lessonTitle,
-                  order: parsedLessons.length + 1,
-                  stages: { watched: false, homework: false, reviewed: false, tested: false },
-                  stageDates: {},
-                  examScore: '',
-                  lockedByParent: false
-                });
-              }
-            });
-          });
-
-          if (parsedSubjects.length === 0) {
-            showToast('الملف فارغ أو لا يحتوي على عمود "المادة".', 'warning');
+          if (!wb.SheetNames || wb.SheetNames.length === 0) {
+            showToast('ملف Excel فارغ.', 'warning');
             return;
           }
 
-          pendingExcelBatch = { studentId, fileName: file.name, parsedSubjects, parsedLessons };
+          pendingExcelWorkbook = { studentId, fileName: file.name, wb };
 
           openModal(`
             <div class="space-y-4">
@@ -1333,19 +1377,29 @@
                 <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg">✕</button>
               </div>
               <p class="text-xs text-slate-600 leading-relaxed">
-                تمت قراءة ملف <strong class="font-mono">${escapeHTML(file.name)}</strong> بنجاح ويحتوي على
-                <strong>${parsedSubjects.length}</strong> مادة و <strong>${parsedLessons.length}</strong> درس.
-                <br/>اختر طريقة الاستيراد لهذا الطالب فقط (لن تتأثر بيانات أي طالب آخر):
+                الملف: <strong class="font-mono">${escapeHTML(file.name)}</strong>
               </p>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <button onclick="executePendingExcelImport('replace')" class="p-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-right space-y-1">
-                  <div class="text-sm font-extrabold">🗑️ مسح القديم واستبداله بالجديد</div>
-                  <div class="text-[11px] opacity-90">حذف جميع المواد والدروس القديمة الخاصة بالطالب "${escapeHTML(student?.name || '')}" واستبدالها بالشيت الجديد.</div>
-                </button>
-                <button onclick="executePendingExcelImport('append')" class="p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-right space-y-1">
-                  <div class="text-sm font-extrabold">➕ الإضافة على المنهج الحالي</div>
-                  <div class="text-[11px] opacity-90">الإبقاء على مواد الطالب الحالية وإضافة مواد ودروس الشيت الجديد إليها.</div>
-                </button>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">1. اختر ورقة العمل (السنة / المنهج) من داخل الشيت:</label>
+                <select id="excel-sheet-selector" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
+                  ${wb.SheetNames.map(name => `<option value="${escapeHTML(name)}">📄 ورقة: ${escapeHTML(name)}</option>`).join('')}
+                  ${wb.SheetNames.length > 1 ? `<option value="__ALL__">📚 استيراد جميع الأوراق (${wb.SheetNames.length} أوراق)</option>` : ''}
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">2. اختر طريقة الاستيراد لهذا الطالب فقط (لن تتأثر بيانات أي طالب آخر):</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <button type="button" onclick="executePendingExcelImport('replace')" class="p-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-right space-y-1">
+                    <div class="text-sm font-extrabold">🗑️ مسح القديم واستبداله بالجديد</div>
+                    <div class="text-[11px] opacity-90">حذف جميع المواد والدروس القديمة الخاصة بالطالب "${escapeHTML(student?.name || '')}" واستبدالها بالشيت الجديد.</div>
+                  </button>
+                  <button type="button" onclick="executePendingExcelImport('append')" class="p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-right space-y-1">
+                    <div class="text-sm font-extrabold">➕ الإضافة على المنهج الحالي</div>
+                    <div class="text-[11px] opacity-90">الإبقاء على مواد الطالب الحالية وإضافة مواد ودروس الشيت الجديد إليها.</div>
+                  </button>
+                </div>
               </div>
             </div>
           `);
@@ -1357,8 +1411,16 @@
     };
 
     window.executePendingExcelImport = async function (mode) {
-      if (!pendingExcelBatch) return;
-      const { studentId, parsedSubjects, parsedLessons } = pendingExcelBatch;
+      if (!pendingExcelWorkbook) return;
+      const { studentId, wb } = pendingExcelWorkbook;
+      const sheetSelEl = document.getElementById('excel-sheet-selector');
+      const selectedSheetName = sheetSelEl ? sheetSelEl.value : wb.SheetNames[0];
+
+      const { parsedSubjects, parsedLessons } = parseExcelSheetsForStudent(wb, selectedSheetName, studentId);
+      if (parsedSubjects.length === 0) {
+        showToast('الورقة المختارة فارغة أو لا تحتوي على عمود "المادة".', 'warning');
+        return;
+      }
 
       if (mode === 'replace') {
         state.data.subjects = state.data.subjects.filter(s => String(s.studentId) !== String(studentId));
@@ -1372,7 +1434,7 @@
         state.data.lessons.push(...parsedLessons);
       }
 
-      pendingExcelBatch = null;
+      pendingExcelWorkbook = null;
       closeModal();
       await persistState(mode === 'replace' ? 'تم مسح المنهج القديم واستيراد الشيت الجديد بنجاح.' : 'تمت إضافة مواد الشيت الجديد إلى منهج الطالب.');
     };
@@ -1450,6 +1512,24 @@
       ex.status = 'graded';
       closeModal();
       await persistState('تم حفظ التقييم والدرجة.');
+    };
+
+    window.openGradeExamModal = function (examId) {
+      const ex = state.data.assignments.find(a => String(a.id) === String(examId));
+      if (!ex) return;
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-extrabold">تقييم الامتحان: ${escapeHTML(ex.title)}</h3>
+            <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+          </div>
+          <form onsubmit="handleGradeExam(event, '${escapeHTML(ex.id)}')" class="space-y-3">
+            <input name="grade" type="text" value="${escapeHTML(ex.grade || '')}" placeholder="الدرجة (مثال: 18 / 20) *" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+            <textarea name="feedback" rows="3" placeholder="ملاحظات للمراجعة..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">${escapeHTML(ex.feedback || '')}</textarea>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">حفظ التقييم</button>
+          </form>
+        </div>
+      `);
     };
 
     window.handleSendManualNotification = async function (event) {
@@ -1548,7 +1628,7 @@
                   <p class="text-xs text-slate-500">نظام متابعة الطلاب والمناهج الذكي</p>
                 </div>
               </div>
-              <button onclick="toggleThemeMode()" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">
+              <button type="button" onclick="toggleThemeMode()" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">
                 ${uiPrefs.theme === 'dark' ? '☀️ نهاري' : '🌙 ليلي'}
               </button>
             </div>
@@ -1648,7 +1728,7 @@
             ${(role === 'admin' || role === 'supervisor') && state.data.students.length > 0 ? `
               <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
                 <span class="text-xs font-bold text-slate-500">الطالب:</span>
-                <select onchange="state.selectedStudentId=this.value; state.groupFilter='all'; ensureValidSelection(); renderApp();" class="bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none">
+                <select onchange="selectStudentAndTab(this.value)" class="bg-transparent text-xs font-extrabold text-slate-800 focus:outline-none">
                   ${state.data.students.map(st => `
                     <option value="${escapeHTML(st.id)}" ${String(st.id) === String(state.selectedStudentId) ? 'selected' : ''}>
                       ${escapeHTML(st.name)} (${escapeHTML(st.grade || '')})
@@ -1659,13 +1739,13 @@
             ` : ''}
 
             <div class="flex items-center gap-2">
-              <button onclick="toggleMotionEffects()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold" title="الحركات">
+              <button type="button" onclick="toggleMotionEffects()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold" title="الحركات">
                 ${uiPrefs.motion ? '✨' : '⏸️'}
               </button>
-              <button onclick="toggleThemeMode()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold" title="المظهر">
+              <button type="button" onclick="toggleThemeMode()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold" title="المظهر">
                 ${uiPrefs.theme === 'dark' ? '☀️' : '🌙'}
               </button>
-              <button onclick="handleLogout()" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">
+              <button type="button" onclick="handleLogout()" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">
                 خروج
               </button>
             </div>
@@ -1674,7 +1754,8 @@
           <nav class="max-w-7xl mx-auto px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
             ${navItems.map(item => `
               <button
-                onclick="state.activeTab='${item.id}'; renderApp();"
+                type="button"
+                onclick="switchTab('${item.id}')"
                 class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap flex items-center gap-1.5 ${
                   state.activeTab === item.id
                     ? 'bg-indigo-600 text-white shadow-xs'
@@ -1713,7 +1794,7 @@
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3">
             <p class="text-sm font-bold text-slate-600">لا يوجد طلاب مسجلون بعد.</p>
-            <button onclick="state.activeTab='students'; renderApp();" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ إضافة طالب الآن</button>
+            <button type="button" onclick="switchTab('students')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ إضافة طالب الآن</button>
           </div>
         `;
       }
@@ -1765,7 +1846,7 @@
         <div class="space-y-6">
           <div class="flex items-center justify-between">
             <h2 class="text-lg font-black text-slate-900">إدارة الطلاب</h2>
-            <button onclick="openAddStudentModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ إضافة طالب جديد</button>
+            <button type="button" onclick="openAddStudentModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ إضافة طالب جديد</button>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1794,13 +1875,13 @@
                   </div>
 
                   <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                    <button onclick="state.selectedStudentId='${escapeHTML(st.id)}'; state.activeTab='curriculum'; renderApp();" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+                    <button type="button" onclick="selectStudentAndTab('${escapeHTML(st.id)}', 'curriculum')" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">
                       فتح مناهج الطالب
                     </button>
                     <div class="flex items-center gap-2">
-                      <button onclick="openEditStudentModal('${escapeHTML(st.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">تعديل</button>
+                      <button type="button" onclick="openEditStudentModal('${escapeHTML(st.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">تعديل</button>
                       ${role === 'admin' ? `
-                        <button onclick="handleDeleteStudent('${escapeHTML(st.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">حذف</button>
+                        <button type="button" onclick="handleDeleteStudent('${escapeHTML(st.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">حذف</button>
                       ` : ''}
                     </div>
                   </div>
@@ -1817,7 +1898,7 @@
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 class="text-lg font-extrabold">إضافة طالب جديد</h3>
-            <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+            <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
           </div>
           <form onsubmit="handleAddStudent(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input name="name" type="text" placeholder="اسم الطالب الكامل *" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
@@ -1839,7 +1920,7 @@
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 class="text-lg font-extrabold">تعديل بيانات الطالب</h3>
-            <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+            <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
           </div>
           <form onsubmit="handleUpdateStudent(event, '${escapeHTML(st.id)}')" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input name="name" type="text" value="${escapeHTML(st.name)}" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
@@ -1875,7 +1956,6 @@
         return matchTerm && matchGroup;
       });
 
-      // تجميع المواد في مجموعات
       const groupedSubjects = new Map();
       filteredSubjects.forEach(sub => {
         const g = sub.groupName || 'المواد الأساسية';
@@ -1888,7 +1968,6 @@
 
       return `
         <div class="space-y-6">
-          <!-- رأس قسم المناهج + استيراد Excel -->
           <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -1897,38 +1976,48 @@
               </div>
               ${canManageCurriculum ? `
                 <div class="flex flex-wrap items-center gap-2">
-                  <button onclick="downloadExcelTemplate()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">⬇ قالب Excel</button>
+                  <button type="button" onclick="downloadExcelTemplate()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">⬇ قالب Excel</button>
                   <label class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
                     📤 استيراد شيت Excel
                     <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelFileSelected(event)" />
                   </label>
-                  <button onclick="openAddSubjectModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ إضافة مادة</button>
+                  <button type="button" onclick="openAddSubjectModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ إضافة مادة</button>
                 </div>
               ` : ''}
             </div>
 
-            <!-- فلاتر الترم والمجموعات -->
+            <!-- فلاتر الترم والشهر والمجموعات -->
             <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-              <div class="flex items-center gap-1.5">
-                <span class="text-xs font-bold text-slate-500">الترم:</span>
-                ${[
-                  { id: 'all', label: 'الكل' },
-                  { id: 'term1', label: 'الترم الأول' },
-                  { id: 'term2', label: 'الترم الثاني' }
-                ].map(t => `
-                  <button onclick="state.termFilter='${t.id}'; ensureValidSelection(); renderApp();" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.termFilter === t.id ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-700 border border-slate-200'}">
-                    ${t.label}
-                  </button>
-                `).join('')}
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-500">الترم:</span>
+                  ${[
+                    { id: 'all', label: 'الكل' },
+                    { id: 'term1', label: 'الترم الأول' },
+                    { id: 'term2', label: 'الترم الثاني' }
+                  ].map(t => `
+                    <button type="button" onclick="setTermFilter('${t.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.termFilter === t.id ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-700 border border-slate-200'}">
+                      ${t.label}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-slate-500">خطة الشهر:</span>
+                  <select onchange="setMonthFilter(this.value)" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-50 border border-slate-200">
+                    <option value="all" ${state.monthFilter === 'all' ? 'selected' : ''}>كل الشهور</option>
+                    ${ACADEMIC_MONTHS.map(m => `<option value="${m}" ${state.monthFilter === m ? 'selected' : ''}>${m}</option>`).join('')}
+                  </select>
+                </div>
               </div>
 
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-xs font-bold text-slate-500">المجموعة:</span>
-                <button onclick="state.groupFilter='all'; renderApp();" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.groupFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-700 border border-slate-200'}">
+                <button type="button" onclick="setGroupFilter('all')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.groupFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-700 border border-slate-200'}">
                   الكل (${allStudentSubjects.length})
                 </button>
                 ${uniqueGroups.map(g => `
-                  <button onclick="state.groupFilter='${escapeHTML(g)}'; renderApp();" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.groupFilter === g ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-700 border border-slate-200'}">
+                  <button type="button" onclick="setGroupFilter('${escapeHTML(g)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.groupFilter === g ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-700 border border-slate-200'}">
                     ${escapeHTML(g)}
                   </button>
                 `).join('')}
@@ -1946,7 +2035,7 @@
             return `
               <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden motion-card">
                 <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                  <button onclick="state.collapsedGroups['${escapeHTML(groupName)}']=!state.collapsedGroups['${escapeHTML(groupName)}']; renderApp();" class="flex items-center gap-2 font-black text-sm text-slate-800">
+                  <button type="button" onclick="toggleGroupCollapse('${escapeHTML(groupName)}')" class="flex items-center gap-2 font-black text-sm text-slate-800">
                     <span>${isCollapsed ? '◀' : '▼'}</span>
                     <span>📁 مجموعة: ${escapeHTML(groupName)}</span>
                     <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs">${subs.length} مادة</span>
@@ -1957,7 +2046,10 @@
                   <div class="p-4 space-y-4">
                     ${subs.map(sub => {
                       const globalIdx = allStudentSubjects.findIndex(s => String(s.id) === String(sub.id));
-                      const subLessons = state.data.lessons.filter(l => String(l.subjectId) === String(sub.id));
+                      const subLessons = state.data.lessons.filter(
+                        l => String(l.subjectId) === String(sub.id) &&
+                             (state.monthFilter === 'all' || l.planMonth === state.monthFilter)
+                      );
                       return `
                         <div class="rounded-2xl border border-slate-200 p-4 space-y-4">
                           <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1985,7 +2077,7 @@
                                   </div>
                                 `).join('')}
                                 ${canManageCurriculum ? `
-                                  <button onclick="openAddTeacherModal('${escapeHTML(sub.id)}')" class="px-2.5 py-1 rounded-xl border border-dashed border-indigo-400 text-indigo-600 text-xs font-bold">
+                                  <button type="button" onclick="openAddTeacherModal('${escapeHTML(sub.id)}')" class="px-2.5 py-1 rounded-xl border border-dashed border-indigo-400 text-indigo-600 text-xs font-bold">
                                     + إضافة مدرس
                                   </button>
                                 ` : ''}
@@ -1995,19 +2087,19 @@
                             <!-- أزرار إعادة ترتيب المواد (للطالب والمشرف والأدمن) -->
                             <div class="flex items-center gap-1.5">
                               ${canReorderSubjects ? `
-                                <button onclick="moveSubjectOrder('${escapeHTML(sub.id)}', -1)" ${globalIdx === 0 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-35" title="نقل لأعلى">▲</button>
-                                <button onclick="moveSubjectOrder('${escapeHTML(sub.id)}', 1)" ${globalIdx === allStudentSubjects.length - 1 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-35" title="نقل لأسفل">▼</button>
+                                <button type="button" onclick="moveSubjectOrder('${escapeHTML(sub.id)}', -1)" ${globalIdx === 0 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-35" title="نقل لأعلى">▲</button>
+                                <button type="button" onclick="moveSubjectOrder('${escapeHTML(sub.id)}', 1)" ${globalIdx === allStudentSubjects.length - 1 ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold disabled:opacity-35" title="نقل لأسفل">▼</button>
                               ` : ''}
                               ${canManageCurriculum ? `
-                                <button onclick="state.selectedSubjectId='${escapeHTML(sub.id)}'; openAddLessonModal();" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">+ درس</button>
-                                <button onclick="handleDeleteSubject('${escapeHTML(sub.id)}')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">حذف</button>
+                                <button type="button" onclick="openAddLessonForSubject('${escapeHTML(sub.id)}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">+ درس</button>
+                                <button type="button" onclick="handleDeleteSubject('${escapeHTML(sub.id)}')" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">حذف</button>
                               ` : ''}
                             </div>
                           </div>
 
                           <!-- الدروس -->
                           <div class="space-y-2.5">
-                            ${subLessons.length === 0 ? `<p class="text-xs text-slate-400">لا توجد دروس مضافة في هذه المادة بعد.</p>` : subLessons.map(les => {
+                            ${subLessons.length === 0 ? `<p class="text-xs text-slate-400">لا توجد دروس مطابقة للفلتر الحالي.</p>` : subLessons.map(les => {
                               const st = les.stages || {};
                               const sd = les.stageDates || {};
                               return `
@@ -2019,10 +2111,10 @@
                                     </div>
                                     <div class="flex items-center gap-2">
                                       ${canManageCurriculum ? `
-                                        <button onclick="toggleLessonLock('${escapeHTML(les.id)}')" class="text-xs font-bold ${les.lockedByParent ? 'text-emerald-600' : 'text-slate-500'}">
+                                        <button type="button" onclick="toggleLessonLock('${escapeHTML(les.id)}')" class="text-xs font-bold ${les.lockedByParent ? 'text-emerald-600' : 'text-slate-500'}">
                                           ${les.lockedByParent ? '🔒 معتمد ومقفل' : '🔓 اعتماد وقفل'}
                                         </button>
-                                        <button onclick="handleDeleteLesson('${escapeHTML(les.id)}')" class="text-xs font-bold text-rose-600">حذف</button>
+                                        <button type="button" onclick="handleDeleteLesson('${escapeHTML(les.id)}')" class="text-xs font-bold text-rose-600">حذف</button>
                                       ` : (les.lockedByParent ? `<span class="text-xs font-bold text-emerald-600">🔒 معتمد من المشرف</span>` : '')}
                                     </div>
                                   </div>
@@ -2040,6 +2132,7 @@
                                       { key: 'tested', label: 'اختبار الدرس' }
                                     ].map(stage => `
                                       <button
+                                        type="button"
                                         onclick="toggleLessonStage('${escapeHTML(les.id)}', '${stage.key}')"
                                         class="p-2.5 rounded-xl border text-right transition ${
                                           st[stage.key]
@@ -2074,7 +2167,7 @@
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 class="text-lg font-extrabold">إضافة مادة دراسية جديدة</h3>
-            <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+            <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
           </div>
           <form onsubmit="handleAddSubject(event)" class="space-y-3">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2118,7 +2211,7 @@
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 class="text-lg font-extrabold">إضافة مدرس للمادة</h3>
-            <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+            <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
           </div>
           <form onsubmit="handleAddTeacherToSubject(event, '${escapeHTML(subjectId)}')" class="space-y-3">
             <input name="name" type="text" placeholder="اسم المدرس *" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
@@ -2129,12 +2222,13 @@
       `);
     };
 
-    window.openAddLessonModal = function () {
+    window.openAddLessonForSubject = function (subjectId) {
+      state.selectedSubjectId = String(subjectId);
       openModal(`
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 class="text-lg font-extrabold">إضافة درس جديد</h3>
-            <button onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+            <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
           </div>
           <form onsubmit="handleAddLesson(event)" class="space-y-3">
             <input name="unit" type="text" value="الوحدة الأولى" placeholder="الوحدة / الفصل *" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
@@ -2178,7 +2272,7 @@
                 </div>
                 <div class="flex items-center gap-2">
                   <a href="${buildGoogleCalendarUrl(sc, student)}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-indigo-600">Google Calendar</a>
-                  ${canEdit ? `<button onclick="handleDeleteSchedule('${escapeHTML(sc.id)}')" class="text-xs font-bold text-rose-600">حذف</button>` : ''}
+                  ${canEdit ? `<button type="button" onclick="handleDeleteSchedule('${escapeHTML(sc.id)}')" class="text-xs font-bold text-rose-600">حذف</button>` : ''}
                 </div>
               </div>
             `).join('')}
@@ -2217,6 +2311,11 @@
                 </div>
                 <div class="text-xs text-slate-500">📚 ${escapeHTML(ex.subjectTitle)} • 📅 ${escapeHTML(ex.dueDate || '')}</div>
                 ${ex.feedback ? `<div class="text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-200">${escapeHTML(ex.feedback)}</div>` : ''}
+                ${canManage ? `
+                  <div class="pt-2">
+                    <button type="button" onclick="openGradeExamModal('${escapeHTML(ex.id)}')" class="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">رصد الدرجة / التقييم</button>
+                  </div>
+                ` : ''}
               </div>
             `).join('')}
           </div>
@@ -2259,7 +2358,7 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="font-extrabold text-base">الإشعارات (${visible.length})</h3>
-              <button onclick="markAllNotificationsRead()" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold">تحديد الكل كمقروء</button>
+              <button type="button" onclick="markAllNotificationsRead()" class="px-3 py-1.5 rounded-xl bg-slate-100 text-xs font-bold">تحديد الكل كمقروء</button>
             </div>
             ${visible.map(n => `
               <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
@@ -2322,7 +2421,7 @@
                     <div class="font-extrabold text-xs">${escapeHTML(sp.name)}</div>
                     <div class="text-[11px] text-slate-500">${escapeHTML(sp.roleTitle || '')} • كلمة المرور: <span class="font-mono font-bold">${escapeHTML(sp.password)}</span></div>
                   </div>
-                  <button onclick="handleDeleteSupervisor('${escapeHTML(sp.id)}')" class="text-xs font-bold text-rose-600">حذف</button>
+                  <button type="button" onclick="handleDeleteSupervisor('${escapeHTML(sp.id)}')" class="text-xs font-bold text-rose-600">حذف</button>
                 </div>
               `).join('')}
             </div>
@@ -2346,18 +2445,22 @@
     // 11. MAIN RENDER LOOP
     // =========================================================================
     window.renderApp = function () {
-      const root = document.getElementById('app');
-      if (!root) return;
+      try {
+        const root = document.getElementById('app');
+        if (!root) return;
 
-      if (!state.data.adminAccount) {
-        root.innerHTML = renderSetupScreen();
-      } else if (!state.currentUser) {
-        root.innerHTML = renderLoginScreen();
-      } else {
-        root.innerHTML = renderMainDashboard();
+        if (!state.data.adminAccount) {
+          root.innerHTML = renderSetupScreen();
+        } else if (!state.currentUser) {
+          root.innerHTML = renderLoginScreen();
+        } else {
+          root.innerHTML = renderMainDashboard();
+        }
+
+        if (window.lucide) window.lucide.createIcons();
+      } catch (err) {
+        console.error('Render error:', err);
       }
-
-      if (window.lucide) window.lucide.createIcons();
     };
 
     // Bootstrap
