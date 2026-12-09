@@ -24,6 +24,11 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script>
+    if (!window.lucide) {
+      window.lucide = { createIcons: function () {} };
+    }
+  </script>
   <style>
     :root {
       --bg-page: #f8fafc;
@@ -130,7 +135,7 @@
   </div>
 
   <!-- Loading Overlay -->
-  <div id="loading-screen" class="fixed inset-0 bg-white z-50 flex flex-col items-center justify-center gap-4">
+  <div id="loading-screen" class="fixed inset-0 bg-white z-50 hidden flex-col items-center justify-center gap-4">
     <div class="w-14 h-14 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
     <p class="text-slate-600 font-semibold text-lg">جاري تهيئة المنصة...</p>
   </div>
@@ -139,16 +144,7 @@
   <div id="app" class="flex-1 flex flex-col"></div>
 
   <script>
-    /* طوارئ: لو التطبيق علق أكثر من 8 ثوانٍ اعرض حلولاً */
-    (function () {
-      window.__mutabiBooted = false;
-      setTimeout(function () {
-        if (window.__mutabiBooted) return;
-        var l = document.getElementById('loading-screen');
-        if (!l || l.classList.contains('hidden')) return;
-        l.innerHTML = '<div style="text-align:center;padding:20px"><p style="font-weight:800;margin-bottom:8px">التحميل أخذ وقتاً طويلاً…</p><p style="font-size:12px;color:#64748b;margin-bottom:12px">التطبيق يعمل محلياً دون توقف حتى لو كان الاتصال بطيئاً.</p><button onclick="location.reload()" style="background:#4f46e5;color:#fff;padding:10px 20px;border-radius:12px;font-weight:800">إعادة المحاولة</button> <button onclick="document.getElementById(\'loading-screen\').classList.add(\'hidden\');window.__forceOfflineBoot&&window.__forceOfflineBoot()" style="background:#f1f5f9;padding:10px 20px;border-radius:12px;font-weight:800">دخول فوري</button></div>';
-      }, 8000);
-    })();
+    window.__mutabiBooted = true;
   </script>
 
   <script>
@@ -257,7 +253,7 @@
     let auth = null;
     let firebaseReady = false;
     let unsubscribeSnapshot = null;
-
+    let lastCloudErrorReason = '';
     const uiPrefs = { theme: 'light', motion: true };
 
     function loadUIPreferences() {
@@ -518,7 +514,7 @@
     }
 
     function getWorkspaceDocRef() {
-      return doc(db, 'artifacts', appId, 'public', 'data', 'workspaces', 'main_workspace');
+      return window.__FBfns.doc(db, 'artifacts', appId, 'public', 'data', 'workspaces', 'main_workspace');
     }
 
     function loadLocalFallback() {
@@ -542,9 +538,9 @@
       ensureValidSelection();
       renderApp();
 
-      if (firebaseReady && db && typeof setDoc !== "undefined" && window.__FBfns) {
+      if (firebaseReady && db && window.__FBfns) {
         try {
-          await setDoc(getWorkspaceDocRef(), state.data, { merge: false });
+          await window.__FBfns.setDoc(getWorkspaceDocRef(), state.data, { merge: false });
           state.isCloudConnected = true;
         } catch (err) {
           state.isCloudConnected = false;
@@ -561,252 +557,100 @@
         const saved = localStorage.getItem(SAVED_FIREBASE_CONFIG_KEY);
         if (saved) return JSON.parse(saved);
       } catch (_) {}
-      return null;
+      return {
+        apiKey: "AIzaSyDUDNNTQJOGecbktgyNVABAKgZEPBOCR4c",
+        authDomain: "mutabi-app-24c8a.firebaseapp.com",
+        projectId: "mutabi-app-24c8a",
+        storageBucket: "mutabi-app-24c8a.firebasestorage.app",
+        messagingSenderId: "510089888401",
+        appId: "1:510089888401:web:bc928055a7b2d70d5f3938",
+        measurementId: "G-93Z7MXML1B"
+      };
     }
 
     async function connectToFirebase(firebaseConfig) {
-      if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) return false;
-      try {
-        const FB = await Promise.race([
-          loadFirebaseModules(),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('firebase-timeout')), 8000))
-        ]);
-        globalThis.initializeApp = FB.initializeApp;
-        globalThis.getAuth = FB.getAuth;
-        globalThis.signInAnonymously = FB.signInAnonymously;
-        globalThis.signInWithCustomToken = FB.signInWithCustomToken;
-        globalThis.getFirestore = FB.getFirestore;
-        globalThis.doc = FB.doc;
-        globalThis.setDoc = FB.setDoc;
-        globalThis.getDoc = FB.getDoc;
-        globalThis.onSnapshot = FB.onSnapshot;
-        window.__FBfns = FB;
-        return await __connectInnerReal(firebaseConfig);
-      } catch (err) {
-        firebaseReady = false;
-        state.isCloudConnected = false;
+      if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
+        lastCloudErrorReason = 'بيانات الاتصال السحابي غير مكتملة';
         return false;
       }
-    }
-
-    async function __connectInnerReal(firebaseConfig) {
-      if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) return false;
       try {
-        if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
-        const app = initializeApp(firebaseConfig, 'mutabi_' + firebaseConfig.projectId + '_' + Date.now());
-        auth = getAuth(app);
-        db = getFirestore(app);
+        lastCloudErrorReason = '';
+        const FB = await Promise.race([
+          loadFirebaseModules(),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('انتهت مهلة الاتصال بالسحابة')), 3500))
+        ]);
+        window.__FBfns = FB;
+        const app = FB.initializeApp(firebaseConfig, 'mutabi_' + firebaseConfig.projectId + '_' + Date.now());
+        auth = FB.getAuth(app);
+        db = FB.getFirestore(app);
 
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
+          await FB.signInWithCustomToken(auth, __initial_auth_token);
         } else {
-          await signInAnonymously(auth);
+          await FB.signInAnonymously(auth);
         }
 
         firebaseReady = true;
         const docRef = getWorkspaceDocRef();
-        const snap = await getDoc(docRef);
+        const snap = await FB.getDoc(docRef);
         if (snap.exists()) {
           const rawSnap = snap.data();
-          state.data = normalizeWorkspaceData(rawSnap);
-          saveLocalFallback();
-          const hadOldDup = Array.isArray(rawSnap?.lessons) && rawSnap.lessons.some(l =>
-            cleanStoredDuplicatePrefix(l.unit) !== String(l.unit || '').trim() ||
-            cleanStoredDuplicatePrefix(l.chapter) !== String(l.chapter || '').trim()
-          );
-          if (hadOldDup) {
-            await setDoc(docRef, state.data, { merge: false });
+          const normalizedCloud = normalizeWorkspaceData(rawSnap);
+          const localHasAdmin = !!(state.data && state.data.adminAccount);
+          const localHasStudents = !!(state.data && Array.isArray(state.data.students) && state.data.students.length > 0);
+          if (normalizedCloud.adminAccount || (!localHasAdmin && !localHasStudents)) {
+            state.data = normalizedCloud;
+            saveLocalFallback();
           }
-        } else if (state.data.adminAccount) {
-          await setDoc(docRef, state.data);
+        } else if (state.data && state.data.adminAccount) {
+          await FB.setDoc(docRef, state.data);
         }
 
         state.isCloudConnected = true;
-        let __snapTimer = null;
-        unsubscribeSnapshot = onSnapshot(docRef, (snapshot) => {
+        if (unsubscribeSnapshot) {
+          try { unsubscribeSnapshot(); } catch (_) {}
+        }
+        unsubscribeSnapshot = FB.onSnapshot(docRef, (snapshot) => {
           if (snapshot.exists()) {
-            state.data = normalizeWorkspaceData(snapshot.data());
-            state.isCloudConnected = true;
-            saveLocalFallback();
-            ensureValidSelection();
-            clearTimeout(__snapTimer);
-            __snapTimer = setTimeout(renderApp, 150);
+            const incoming = normalizeWorkspaceData(snapshot.data());
+            if (incoming.adminAccount || !(state.data && state.data.adminAccount)) {
+              state.data = incoming;
+              state.isCloudConnected = true;
+              saveLocalFallback();
+              ensureValidSelection();
+              renderApp();
+            }
           }
+        }, () => {
+          state.isCloudConnected = false;
         });
         return true;
       } catch (err) {
+        lastCloudErrorReason = err?.message || 'تعذر الاتصال بالسحابة';
         firebaseReady = false;
         state.isCloudConnected = false;
         return false;
       }
     }
 
-    async function initAppData() {
-      loadLocalFallback();
+    window.retryCloudConnection = async function () {
+      const cfg = getActiveFirebaseConfig();
+      const ok = await connectToFirebase(cfg);
       ensureValidSelection();
-      try {
-        const activeConfig = getActiveFirebaseConfig();
-        if (activeConfig) await connectToFirebase(activeConfig);
-      } catch (_) {} finally {
-        const loader = document.getElementById('loading-screen');
-        if (loader) loader.classList.add('hidden');
-        ensureValidSelection();
-        renderApp();
-      }
-    }
-
-    // =========================================================================
-    // 3. HELPERS, WHATSAPP & NOTIFICATIONS ENGINE
-    // =========================================================================
-    function escapeHTML(str) {
-      if (str === null || str === undefined) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
-
-    function getStudentAvatarSrc(student) {
-      if (student?.avatarData && student.avatarData.startsWith('data:image/')) {
-        return student.avatarData;
-      }
-      const initial = escapeHTML((student?.name || 'ط').trim().charAt(0) || 'ط');
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" rx="60" fill="#4f46e5"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-family="Cairo,sans-serif" font-size="48" font-weight="800">${initial}</text></svg>`;
-      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
-    }
-
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      if (!container) return;
-      const colors = {
-        success: 'bg-emerald-600 text-white border-emerald-700',
-        error: 'bg-rose-600 text-white border-rose-700',
-        warning: 'bg-amber-500 text-slate-950 border-amber-600',
-        info: 'bg-slate-800 text-white border-slate-900'
-      };
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
-      el.innerHTML = `<span>${escapeHTML(message)}</span>`;
-      container.appendChild(el);
-      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3600);
-    }
-
-    window.openModal = function (htmlContent) {
-      const backdrop = document.getElementById('modal-backdrop');
-      const content = document.getElementById('modal-content');
-      if (!backdrop || !content) return;
-      content.innerHTML = htmlContent;
-      backdrop.classList.remove('hidden');
-      backdrop.classList.add('flex');
-      if (window.lucide) window.lucide.createIcons();
-    };
-
-    window.closeModal = function () {
-      const backdrop = document.getElementById('modal-backdrop');
-      if (!backdrop) return;
-      backdrop.classList.add('hidden');
-      backdrop.classList.remove('flex');
-    };
-
-    let pendingConfirmAction = null;
-
-    window.openConfirmModal = function ({ title = 'تأكيد الإجراء', message = 'هل أنت متأكد من تنفيذ هذا الإجراء؟', confirmText = 'تأكيد', danger = false, onConfirm }) {
-      pendingConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
-      openModal(`
-        <div class="space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 class="text-lg font-black ${danger ? 'text-rose-700' : 'text-slate-900'}">${escapeHTML(title)}</h3>
-            <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
-          </div>
-          <p class="text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">${escapeHTML(message)}</p>
-          <div class="flex items-center justify-end gap-2 pt-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
-              إلغاء
-            </button>
-            <button
-              type="button"
-              onclick="executeConfirmedAction()"
-              class="px-4 py-2 rounded-xl ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white text-xs font-extrabold"
-            >
-              ${escapeHTML(confirmText)}
-            </button>
-          </div>
-        </div>
-      `);
-    };
-
-    window.executeConfirmedAction = async function () {
-      const fn = pendingConfirmAction;
-      pendingConfirmAction = null;
-      closeModal();
-      if (typeof fn === 'function') {
-        await fn();
-      }
-    };
-
-    function getCurrentUserIdentityKey() {
-      if (!state.currentUser) return '';
-      if (state.currentUser.role === 'admin') return 'admin';
-      if (state.currentUser.role === 'supervisor') return 'sup_' + state.currentUser.userId;
-      return 'stu_' + state.currentUser.studentId;
-    }
-
-    function pushSystemNotification({ type = 'auto', category = 'general', targetType = 'admin_and_supervisors', targetId = '', senderName = '', senderRole = '', title = '', message = '' }) {
-      state.data.notifications.unshift({
-        id: 'notif_' + (crypto.randomUUID ? crypto.randomUUID() : ('id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10))),
-        type,
-        category,
-        targetType,
-        targetId: String(targetId || ''),
-        senderName,
-        senderRole,
-        title,
-        message,
-        createdAt: new Date().toISOString(),
-        readBy: []
-      });
-      if (state.data.notifications.length > 150) {
-        state.data.notifications = state.data.notifications.slice(0, 150);
-      }
-    }
-
-    function getVisibleNotificationsForCurrentUser() {
-      const u = state.currentUser;
-      if (!u) return [];
-      return (state.data.notifications || []).filter(n => {
-        if (u.role === 'admin') {
-          return n.targetType === 'admin_and_supervisors' || n.targetType === 'all' || (n.targetType === 'user' && n.targetId === 'admin') || n.senderRole === 'admin';
-        }
-        if (u.role === 'supervisor') {
-          return n.targetType === 'admin_and_supervisors' || n.targetType === 'all' || n.targetType === 'supervisors' || (n.targetType === 'user' && String(n.targetId) === String(u.userId)) || n.senderRole === 'supervisor';
-        }
-        if (u.role === 'student') {
-          return n.targetType === 'all' || n.targetType === 'students' || (n.targetType === 'user' && String(n.targetId) === String(u.studentId));
-        }
-        return false;
-      });
-    }
-
-    window.markAllNotificationsRead = async function () {
-      const key = getCurrentUserIdentityKey();
-      const visible = getVisibleNotificationsForCurrentUser();
-      visible.forEach(n => {
-        n.readBy = Array.isArray(n.readBy) ? n.readBy : [];
-        if (!n.readBy.includes(key)) n.readBy.push(key);
-      });
-      await persistState('تم تحديد جميع الإشعارات كمقروءة.');
+      renderApp();
+      if (ok) showToast('تم الاتصال بالسحابة ومزامنة البيانات.', 'success');
+      else showToast('العمل مستمر محلياً بنجاح.', 'info');
     };
 
     function getSortedStudentSubjects(studentId) {
-      return state.data.subjects
+      const subs = Array.isArray(state.data?.subjects) ? state.data.subjects : [];
+      return subs
         .filter(sub => String(sub.studentId) === String(studentId))
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     }
 
     function ensureValidSelection() {
-      const students = state.data.students || [];
+      const students = Array.isArray(state.data?.students) ? state.data.students : [];
       if (state.currentUser?.role === 'student') {
         state.selectedStudentId = String(state.currentUser.studentId);
       } else if (students.length > 0) {
@@ -835,12 +679,14 @@
     }
 
     function computeStudentStats(student) {
+      const subjects = Array.isArray(state.data?.subjects) ? state.data.subjects : [];
+      const lessons = Array.isArray(state.data?.lessons) ? state.data.lessons : [];
       const hiddenSubjectIds = new Set(
-        state.data.subjects
+        subjects
           .filter(s => String(s.studentId) === String(student.id) && s.hiddenByStaff)
           .map(s => String(s.id))
       );
-      const studentLessons = state.data.lessons.filter(
+      const studentLessons = lessons.filter(
         l => String(l.studentId) === String(student.id) &&
           !hiddenSubjectIds.has(String(l.subjectId)) &&
           !l.hiddenByStaff &&
@@ -886,81 +732,93 @@
       return { totalLessons, completedLessons, remainingLessons, overallPercent, daysToExam, weeksToFinishStudy, requiredWeeklyPace, isInactive24h };
     }
 
-    window.formatEgyptianWhatsAppPhone = function (rawPhone) {
-      const clean = String(rawPhone || '').replace(/[^\d]/g, '');
-      if (!clean) return '';
-      if (clean.startsWith('01') && clean.length === 11) return '2' + clean;
-      return clean;
-    };
+    function getCurrentUserIdentityKey() {
+      if (!state.currentUser) return '';
+      if (state.currentUser.role === 'admin') return 'admin';
+      if (state.currentUser.role === 'supervisor') return 'sup_' + state.currentUser.userId;
+      return 'stu_' + state.currentUser.studentId;
+    }
 
-    window.buildStudentWhatsAppMessageUrl = function (student, titleText, bodyText) {
-      const formattedPhone = formatEgyptianWhatsAppPhone(student?.phone || '');
-      const msgLines = [
-        'مُتابِع',
-        titleText ? `*${titleText}*` : '',
-        bodyText || '',
-        student?.name ? `الطالب: ${student.name}` : ''
-      ].filter(Boolean).join('\n');
-      return formattedPhone
-        ? `https://wa.me/${formattedPhone}?text=${encodeURIComponent(msgLines)}`
-        : `https://wa.me/?text=${encodeURIComponent(msgLines)}`;
-    };
-
-    window.buildWhatsAppReminderUrl = function (student) {
-      const stats = computeStudentStats(student);
-      const cleanPhone = formatEgyptianWhatsAppPhone(student.phone || '');
-      const msg = [
-        `السلام عليكم يا ${student.name} 👋`,
-        'تذكير من منصة مُتابِع: لم يتم تسجيل إنجازك اليومي خلال آخر 24 ساعة.',
-        `نسبة إنجازك الحالية: ${stats.overallPercent}% (${stats.completedLessons} من ${stats.totalLessons} درس).`,
-        stats.requiredWeeklyPace > 0 ? `المعدل المطلوب للحاق بجدول المراجعة: ${stats.requiredWeeklyPace} درس أسبوعياً.` : '',
-        'افتح المنصة الآن وسجّل تقدمك 💪'
-      ].filter(Boolean).join('\n');
-      return cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    };
-
-    window.buildTeacherWhatsAppUrl = function (phone, teacherName, subjectTitle) {
-      const clean = formatEgyptianWhatsAppPhone(phone || '');
-      const msg = encodeURIComponent(`السلام عليكم أ/ ${teacherName}، أتواصل مع حضرتك بخصوص مادة ${subjectTitle} عبر منصة مُتابِع.`);
-      return clean ? `https://wa.me/${clean}?text=${msg}` : `https://wa.me/?text=${msg}`;
-    };
-
-    window.sendNotificationAsWhatsApp = function (titleText, messageText, targetVal = 'students', templateIndex = -1) {
-      let targetStudent = null;
-      if (targetVal && targetVal.startsWith('stu:')) {
-        const stuId = targetVal.replace('stu:', '');
-        targetStudent = (state.data.students || []).find(s => String(s.id) === String(stuId)) || null;
-      } else {
-        targetStudent = (state.data.students || []).find(s => String(s.id) === String(state.selectedStudentId))
-          || (state.data.students || [])[0]
-          || null;
+    function pushSystemNotification({ type = 'auto', category = 'general', targetType = 'admin_and_supervisors', targetId = '', senderName = '', senderRole = '', title = '', message = '' }) {
+      if (!Array.isArray(state.data.notifications)) state.data.notifications = [];
+      state.data.notifications.unshift({
+        id: 'notif_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        type,
+        category,
+        targetType,
+        targetId: String(targetId || ''),
+        senderName,
+        senderRole,
+        title,
+        message,
+        createdAt: new Date().toISOString(),
+        readBy: []
+      });
+      if (state.data.notifications.length > 150) {
+        state.data.notifications = state.data.notifications.slice(0, 150);
       }
+    }
 
-      if (!targetStudent?.phone) {
-        showToast(
-          targetStudent
-            ? `رقم هاتف الطالب "${targetStudent.name}" غير مسجل. يمكنك إضافته من إدارة الطلاب.`
-            : 'لا يوجد رقم هاتف مسجل للطالب لإرسال رسالة واتساب.',
-          'warning'
-        );
-        return;
-      }
-
-      if (templateIndex >= 0) {
-        const templates = getReadyTemplatesList();
-        if (templates[templateIndex]) {
-          templates[templateIndex].sentCount = Number(templates[templateIndex].sentCount || 0) + 1;
-          persistState();
+    function getVisibleNotificationsForCurrentUser() {
+      const u = state.currentUser;
+      const list = Array.isArray(state.data?.notifications) ? state.data.notifications : [];
+      if (!u) return [];
+      return list.filter(n => {
+        if (u.role === 'admin') {
+          return n.targetType === 'admin_and_supervisors' || n.targetType === 'all' || (n.targetType === 'user' && n.targetId === 'admin') || n.senderRole === 'admin';
         }
-      }
+        if (u.role === 'supervisor') {
+          return n.targetType === 'admin_and_supervisors' || n.targetType === 'all' || n.targetType === 'supervisors' || (n.targetType === 'user' && String(n.targetId) === String(u.userId)) || n.senderRole === 'supervisor';
+        }
+        if (u.role === 'student') {
+          return n.targetType === 'all' || n.targetType === 'students' || (n.targetType === 'user' && String(n.targetId) === String(u.studentId));
+        }
+        return false;
+      });
+    }
 
-      const waUrl = buildStudentWhatsAppMessageUrl(targetStudent, titleText, messageText);
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    window.markAllNotificationsRead = async function () {
+      const key = getCurrentUserIdentityKey();
+      const visible = getVisibleNotificationsForCurrentUser();
+      visible.forEach(n => {
+        n.readBy = Array.isArray(n.readBy) ? n.readBy : [];
+        if (!n.readBy.includes(key)) n.readBy.push(key);
+      });
+      await persistState('تم تحديد جميع الإشعارات كمقروءة.');
     };
 
-    // =========================================================================
-    // 4. CALENDAR (.ICS & GOOGLE CALENDAR)
-    // =========================================================================
+    function isSafeHttpUrl(urlStr) {
+      const s = String(urlStr || '').trim();
+      if (!s) return false;
+      try {
+        const u = new URL(s);
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function containsAnyLink(text) {
+      return /(https?:\/\/|www\.|ftp:\/\/|mailto:)/i.test(String(text || ''));
+    }
+
+    function readFileAsDataUrl(file, maxBytes) {
+      return new Promise((resolve, reject) => {
+        if (!file) {
+          reject(new Error('لم يتم اختيار ملف.'));
+          return;
+        }
+        if (maxBytes && file.size > maxBytes) {
+          reject(new Error('حجم الملف كبير جداً؛ يرجى اختيار ملف أصغر من 2.5 ميجابايت.'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('تعذر قراءة الملف.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
     function formatICSDate(dateStr, timeStr) {
       const cleanDate = (dateStr || new Date().toISOString().slice(0, 10)).replace(/-/g, '');
       const cleanTime = ((timeStr || '18:00').replace(/:/g, '') + '00').slice(0, 6);
@@ -988,9 +846,9 @@
     };
 
     window.downloadScheduleICS = function (scheduleId) {
-      const item = state.data.schedules.find(s => String(s.id) === String(scheduleId));
+      const item = (state.data.schedules || []).find(s => String(s.id) === String(scheduleId));
       if (!item) return;
-      const student = state.data.students.find(st => String(st.id) === String(item.studentId));
+      const student = (state.data.students || []).find(st => String(st.id) === String(item.studentId));
       const lines = [
         'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mutabi//AR', 'BEGIN:VEVENT',
         `UID:mutabi-${item.id}@mutabi.app`,
@@ -1009,9 +867,64 @@
       a.click();
     };
 
-    // =========================================================================
-    // 5. AUTHENTICATION
-    // =========================================================================
+    window.buildWhatsAppReminderUrl = function (student) {
+      const stats = computeStudentStats(student);
+      const cleanPhone = (student.phone || '').replace(/[^\d]/g, '');
+      const msg = [
+        `السلام عليكم يا ${student.name} 👋`,
+        `تذكير من منصة مُتابِع: لم يتم تسجيل إنجازك اليومي خلال آخر 24 ساعة.`,
+        `نسبة إنجازك الحالية: ${stats.overallPercent}% (${stats.completedLessons} من ${stats.totalLessons} درس).`,
+        stats.requiredWeeklyPace > 0 ? `المعدل المطلوب للحاق بجدول المراجعة: ${stats.requiredWeeklyPace} درس أسبوعياً.` : '',
+        `افتح المنصة الآن وسجّل تقدمك 💪`
+      ].filter(Boolean).join('\n');
+      return cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    };
+
+    window.buildTeacherWhatsAppUrl = function (phone, teacherName, subjectTitle) {
+      const clean = String(phone || '').replace(/[^\d]/g, '');
+      const formatted = clean.startsWith('01') ? '2' + clean : clean;
+      const msg = encodeURIComponent(`السلام عليكم أ/ ${teacherName}، أتواصل مع حضرتك بخصوص مادة ${subjectTitle} عبر منصة مُتابِع.`);
+      return formatted ? `https://wa.me/${formatted}?text=${msg}` : `https://wa.me/?text=${msg}`;
+    };
+
+    window.buildStudentWhatsAppMessageUrl = function (student, titleText, bodyText) {
+      const clean = String(student?.phone || '').replace(/[^\d]/g, '');
+      const formatted = clean.startsWith('01') ? '2' + clean : clean;
+      const msg = encodeURIComponent(`منصة مُتابِع (م)\n${titleText || ''}\n${bodyText || ''}`.trim());
+      return formatted ? `https://wa.me/${formatted}?text=${msg}` : `https://wa.me/?text=${msg}`;
+    };
+
+    window.sendNotificationAsWhatsApp = function (titleText, messageText, targetVal, templateIndex = -1) {
+      let targetPhone = '';
+      let targetLabel = '';
+      if (targetVal && targetVal.startsWith('stu:')) {
+        const stu = (state.data.students || []).find(s => String(s.id) === targetVal.replace('stu:', ''));
+        if (stu) {
+          targetPhone = stu.phone || '';
+          targetLabel = stu.name;
+        }
+      } else if (targetVal && targetVal.startsWith('sup:')) {
+        const sup = (state.data.supervisors || []).find(s => String(s.id) === targetVal.replace('sup:', ''));
+        if (sup) {
+          targetPhone = sup.phone || '';
+          targetLabel = sup.name;
+        }
+      }
+      if (templateIndex >= 0) {
+        const templates = getReadyTemplatesList();
+        if (templates[templateIndex]) {
+          templates[templateIndex].sentCount = Number(templates[templateIndex].sentCount || 0) + 1;
+          saveLocalFallback();
+          renderApp();
+        }
+      }
+      const clean = String(targetPhone).replace(/[^\d]/g, '');
+      const formatted = clean.startsWith('01') ? '2' + clean : clean;
+      const fullMsg = encodeURIComponent(`منصة مُتابِع (م)\n${titleText}\n${messageText}${targetLabel ? `\nإلى: ${targetLabel}` : ''}`);
+      const url = formatted ? `https://wa.me/${formatted}?text=${fullMsg}` : `https://wa.me/?text=${fullMsg}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    };
+
     window.handleCreateAdminAccount = async function (event) {
       event.preventDefault();
       const fd = new FormData(event.target);
@@ -1035,35 +948,6 @@
         if (pwdEl) pwdEl.focus();
       }, 30);
     };
-
-    function isSafeHttpUrl(rawUrl) {
-      const s = String(rawUrl || '').trim();
-      if (!s) return false;
-      try {
-        const u = new URL(s);
-        return u.protocol === 'https:' || u.protocol === 'http:';
-      } catch (_) {
-        return false;
-      }
-    }
-
-    function containsAnyLink(text) {
-      const s = String(text || '');
-      return /(https?:\/\/|www\.|[a-z0-9-]+\.(com|net|org|edu|gov|io|me|ly|eg|co|app|tv|xyz|site|online)(\/|\s|$))/i.test(s);
-    }
-
-    function readFileAsDataUrl(file, maxBytes = 2 * 1024 * 1024) {
-      return new Promise((resolve, reject) => {
-        if (!file) return reject(new Error('no-file'));
-        if (file.size > maxBytes) {
-          return reject(new Error('حجم الملف كبير جداً (الحد الأقصى 2 ميجابايت للحفظ السريع).'));
-        }
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('فشل قراءة الملف'));
-        reader.readAsDataURL(file);
-      });
-    }
 
     function verifyAndExecuteLogin(passwordInput, isAutoTyping = false) {
       const sel = state.loginSelection || 'admin';
@@ -1144,9 +1028,6 @@
       showToast('تم تسجيل الخروج بنجاح.', 'info');
     };
 
-    // =========================================================================
-    // 6. STUDENTS & SUPERVISORS MANAGEMENT
-    // =========================================================================
     function checkStudentUniqueness(name, email, password, excludeStudentId = null) {
       const cleanName = String(name || '').trim().toLowerCase();
       const cleanEmail = String(email || '').trim().toLowerCase();
@@ -1186,7 +1067,7 @@
       }
 
       const newStudent = {
-        id: 'stu_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+        id: 'stu_' + Date.now(),
         name,
         schoolName,
         grade,
@@ -1332,7 +1213,7 @@
       if (!name || !password) return;
 
       state.data.supervisors.push({
-        id: 'sup_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+        id: 'sup_' + Date.now(),
         name,
         roleTitle,
         phone,
@@ -1358,9 +1239,6 @@
       });
     };
 
-    // =========================================================================
-    // 7. SUBJECTS (REORDERING IN SUMMARY ONLY), LESSONS & STAGES
-    // =========================================================================
     window.handleAddSubject = async function (event) {
       event.preventDefault();
       const studentId = state.selectedStudentId;
@@ -1383,7 +1261,7 @@
 
       const existingCount = getSortedStudentSubjects(studentId).length;
       const newSub = {
-        id: 'sub_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7) + '_' + Math.random().toString(36).slice(2, 5),
+        id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
         studentId: String(studentId),
         title,
         groupName,
@@ -1427,6 +1305,119 @@
       if (event.dataTransfer) {
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', String(subjectId));
+      }
+    };
+
+    async function initAppData() {
+      try { loadLocalFallback(); } catch (_) {}
+      try { ensureValidSelection(); } catch (_) {}
+      try { renderApp(); } catch (_) {}
+
+      const loader = document.getElementById('loading-screen');
+      if (loader) loader.classList.add('hidden');
+      window.__mutabiBooted = true;
+
+      try {
+        const activeConfig = getActiveFirebaseConfig();
+        if (activeConfig) {
+          await Promise.race([
+            connectToFirebase(activeConfig),
+            new Promise((resolve) => setTimeout(() => resolve(false), 3500))
+          ]);
+          try { ensureValidSelection(); } catch (_) {}
+          try { renderApp(); } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 3. HELPERS, WHATSAPP & NOTIFICATIONS ENGINE
+    // =========================================================================
+    function escapeHTML(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function getStudentAvatarSrc(student) {
+      if (student?.avatarData && student.avatarData.startsWith('data:image/')) {
+        return student.avatarData;
+      }
+      const initial = escapeHTML((student?.name || 'ط').trim().charAt(0) || 'ط');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" rx="60" fill="#4f46e5"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-family="Cairo,sans-serif" font-size="48" font-weight="800">${initial}</text></svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        warning: 'bg-amber-500 text-slate-950 border-amber-600',
+        info: 'bg-slate-800 text-white border-slate-900'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHTML(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3600);
+    }
+
+    window.openModal = function (htmlContent) {
+      const backdrop = document.getElementById('modal-backdrop');
+      const content = document.getElementById('modal-content');
+      if (!backdrop || !content) return;
+      content.innerHTML = htmlContent;
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      try { if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons(); } catch (_) {}
+    };
+
+    window.closeModal = function () {
+      const backdrop = document.getElementById('modal-backdrop');
+      if (!backdrop) return;
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    };
+
+    let pendingConfirmAction = null;
+
+    window.openConfirmModal = function ({ title = 'تأكيد الإجراء', message = 'هل أنت متأكد من تنفيذ هذا الإجراء؟', confirmText = 'تأكيد', danger = false, onConfirm }) {
+      pendingConfirmAction = typeof onConfirm === 'function' ? onConfirm : null;
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 class="text-lg font-black ${danger ? 'text-rose-700' : 'text-slate-900'}">${escapeHTML(title)}</h3>
+            <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
+          </div>
+          <p class="text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">${escapeHTML(message)}</p>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+              إلغاء
+            </button>
+            <button
+              type="button"
+              onclick="executeConfirmedAction()"
+              class="px-4 py-2 rounded-xl ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white text-xs font-extrabold"
+            >
+              ${escapeHTML(confirmText)}
+            </button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.executeConfirmedAction = async function () {
+      const fn = pendingConfirmAction;
+      pendingConfirmAction = null;
+      closeModal();
+      if (typeof fn === 'function') {
+        await fn();
       }
     };
 
@@ -3538,13 +3529,15 @@
                     <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div>
                         <span class="font-extrabold text-emerald-900">✅ ملف الطالب المرفوع:</span>
-                        <span class="font-bold text-slate-800">${escapeHTML(sub.fileName)}</span>
-                        ${sub.note ? `<span class="text-slate-600"> — ${escapeHTML(sub.note)}</span>` : ''}
+                        <span class="font-bold text-slate-800">${escapeHTML(sub.fileName || '')}</span>
+                        ${sub.submittedAt ? `<span class="text-[11px] text-slate-500 mr-2">(${escapeHTML(formatDisplayDateTime(sub.submittedAt))})</span>` : ''}
+                        ${sub.note ? `<div class="text-slate-700 mt-1">📝 ملاحظة: ${escapeHTML(sub.note)}</div>` : ''}
                       </div>
-                      <div class="flex items-center gap-3">
-                        <span class="text-[11px] text-slate-500">${escapeHTML(formatDisplayDateTime(sub.submittedAt))}</span>
-                        ${sub.dataUrl ? `<a href="${sub.dataUrl}" download="${escapeHTML(sub.fileName)}" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">تحميل الحل</a>` : ''}
-                      </div>
+                      ${sub.dataUrl ? `
+                        <a href="${sub.dataUrl}" download="${escapeHTML(sub.fileName || 'submission')}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                          ⬇ تحميل حل الطالب
+                        </a>
+                      ` : ''}
                     </div>
                   ` : ''}
                 </div>
@@ -3772,7 +3765,7 @@
       const root = document.getElementById('app');
       if (!root) return;
       try {
-        if (!state.data.adminAccount) {
+        if (!state.data || !state.data.adminAccount) {
           root.innerHTML = renderSetupScreen();
         } else if (!state.currentUser) {
           root.innerHTML = renderLoginScreen();
@@ -3788,8 +3781,17 @@
           </div>
         `;
       }
-      if (window.lucide) window.lucide.createIcons();
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } catch (_) {}
     }
+
+    window.addEventListener('error', function (event) {
+      const msg = event?.message || '';
+      if (msg.includes('Script error') || msg.includes('lucide')) return;
+    });
 
     // =========================================================================
     // 11. BOOTSTRAP
@@ -3811,6 +3813,10 @@
       var l = document.getElementById('loading-screen');
       if (l) l.classList.add('hidden');
       window.__mutabiBooted = true;
+      var appEl = document.getElementById('app');
+      if (appEl && !appEl.innerHTML.trim()) {
+        appEl.innerHTML = renderSetupScreen();
+      }
     })();
     initAppData();
   </script>
