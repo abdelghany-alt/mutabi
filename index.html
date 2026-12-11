@@ -10,8 +10,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#4f46e5" />
-  <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f46e5'/%3E%3Cstop offset='100%25' stop-color='%23312e81'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='116' fill='url(%23g)'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Cairo, Arial, sans-serif' font-size='280' font-weight='900'%3E%D9%85%3C/text%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#312e81" />
+  <link id="app-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234338ca'/%3E%3Cstop offset='100%25' stop-color='%231e1b4b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='124' fill='url(%23bg)'/%3E%3Cpath d='M116 154c0-18 14-32 32-32h86c14 0 22 8 22 22v238c0-10-8-18-18-18h-90c-16 0-28 12-28 28V154z' fill='%23ffffff' fill-opacity='0.94'/%3E%3Cpath d='M396 154c0-18-14-32-32-32h-86c-14 0-22 8-22 22v238c0-10 8-18 18-18h90c16 0 28 12 28 28V154z' fill='%23e0e7ff' fill-opacity='0.82'/%3E%3Ccircle cx='352' cy='352' r='88' fill='%2310b981' stroke='%23ffffff' stroke-width='14'/%3E%3Cpath d='M312 354l26 26 56-58' fill='none' stroke='%23ffffff' stroke-width='20' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link id="apple-touch-icon" rel="apple-touch-icon" href="" />
   <link id="pwa-manifest" rel="manifest" href="" />
   <!-- Tailwind CSS -->
@@ -196,10 +196,11 @@
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        const radius = 112;
+        const radius = 120;
         const grad = ctx.createLinearGradient(0, 0, 512, 512);
-        grad.addColorStop(0, '#4f46e5');
-        grad.addColorStop(1, '#312e81');
+        grad.addColorStop(0, '#4338ca');
+        grad.addColorStop(0.55, '#312e81');
+        grad.addColorStop(1, '#0f766e');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(radius, 0);
@@ -214,27 +215,57 @@
         ctx.closePath();
         ctx.fill();
 
-        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-        ctx.lineWidth = 10;
+        // Open book pages
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.beginPath();
+        ctx.roundRect(108, 136, 142, 236, [24, 8, 8, 24]);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(224, 231, 255, 0.84)';
+        ctx.beginPath();
+        ctx.roundRect(262, 136, 142, 236, [8, 24, 24, 8]);
+        ctx.fill();
+
+        // Center spine line
+        ctx.strokeStyle = 'rgba(49, 46, 129, 0.25)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(256, 144);
+        ctx.lineTo(256, 366);
         ctx.stroke();
 
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '900 270px Cairo, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('م', 256, 276);
+        // Progress check badge
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath();
+        ctx.arc(364, 364, 86, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 20;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(324, 366);
+        ctx.lineTo(350, 392);
+        ctx.lineTo(406, 334);
+        ctx.stroke();
 
         const pngDataUrl = canvas.toDataURL('image/png');
         const appleIcon = document.getElementById('apple-touch-icon');
         if (appleIcon) appleIcon.setAttribute('href', pngDataUrl);
+        const favIcon = document.getElementById('app-favicon');
+        if (favIcon) favIcon.setAttribute('href', pngDataUrl);
 
         const manifestObj = {
-          name: 'مُتابِع | نظام متابعة الطلاب الذكي',
+          name: 'مُتابِع | نظام متابعة الطلاب والمناهج الذكي',
           short_name: 'مُتابِع',
           start_url: window.location.pathname,
           display: 'standalone',
           background_color: '#f8fafc',
-          theme_color: '#4f46e5',
+          theme_color: '#312e81',
           dir: 'rtl',
           lang: 'ar',
           icons: [{ src: pngDataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
@@ -678,6 +709,13 @@
       }
     }
 
+    const LESSON_STAGES_ORDERED = [
+      { key: 'watched', label: 'مشاهدة الشرح' },
+      { key: 'homework', label: 'أسئلة وتمارين' },
+      { key: 'reviewed', label: 'مراجعة وتلخيص' }
+    ];
+    const LESSON_STAGE_KEYS = LESSON_STAGES_ORDERED.map(s => s.key);
+
     function computeStudentStats(student) {
       const subjects = Array.isArray(state.data?.subjects) ? state.data.subjects : [];
       const lessons = Array.isArray(state.data?.lessons) ? state.data.lessons : [];
@@ -698,12 +736,12 @@
 
       studentLessons.forEach(l => {
         const st = l.stages || {};
-        const pts = (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0) + (st.tested ? 1 : 0);
+        const pts = (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0);
         totalPoints += pts;
-        if (pts === 4) completedLessons++;
+        if (pts === 3) completedLessons++;
       });
 
-      const maxPoints = totalLessons * 4;
+      const maxPoints = totalLessons * 3;
       const overallPercent = maxPoints > 0 ? Math.round((totalPoints / maxPoints) * 100) : 0;
 
       const now = new Date();
@@ -1515,7 +1553,7 @@
         title,
         hiddenByStaff: false,
         order: state.data.lessons.length + 1,
-        stages: { watched: false, homework: false, reviewed: false, tested: false },
+        stages: { watched: false, homework: false, reviewed: false },
         stageDates: {},
         examScore: '',
         lockedByParent: false
@@ -1578,11 +1616,37 @@
         return;
       }
 
-      const autoTimestamp = getCurrentLocalDateTimeISO();
+      const stageIdx = LESSON_STAGE_KEYS.indexOf(stageKey);
+      if (stageIdx === -1) return;
 
       lesson.stages = lesson.stages || {};
       lesson.stageDates = lesson.stageDates || {};
-      const nextVal = !lesson.stages[stageKey];
+      const currentVal = !!lesson.stages[stageKey];
+      const nextVal = !currentVal;
+
+      if (nextVal) {
+        // Check prerequisites (0 .. stageIdx - 1)
+        for (let i = 0; i < stageIdx; i++) {
+          const prevKey = LESSON_STAGE_KEYS[i];
+          if (!lesson.stages[prevKey]) {
+            const prevLabel = LESSON_STAGES_ORDERED[i].label;
+            showToast(`لا يمكن تحديد (${LESSON_STAGES_ORDERED[stageIdx].label}) قبل إتمام (${prevLabel}) أولاً.`, 'warning');
+            return;
+          }
+        }
+      } else {
+        // Prevent unchecking if a later stage is already checked
+        for (let j = stageIdx + 1; j < LESSON_STAGE_KEYS.length; j++) {
+          const nextKey = LESSON_STAGE_KEYS[j];
+          if (lesson.stages[nextKey]) {
+            const nextLabel = LESSON_STAGES_ORDERED[j].label;
+            showToast(`يجب إلغاء تحديد (${nextLabel}) أولاً قبل إلغاء (${LESSON_STAGES_ORDERED[stageIdx].label}).`, 'warning');
+            return;
+          }
+        }
+      }
+
+      const autoTimestamp = getCurrentLocalDateTimeISO();
       lesson.stages[stageKey] = nextVal;
       if (nextVal) {
         lesson.stageDates[stageKey] = autoTimestamp;
@@ -1596,8 +1660,7 @@
       const stageNames = {
         watched: 'مشاهدة الشرح',
         homework: 'أسئلة وتمارين',
-        reviewed: 'مراجعة وتلخيص',
-        tested: 'اختبار الدرس'
+        reviewed: 'مراجعة وتلخيص'
       };
 
       if (role === 'student' && nextVal) {
@@ -1627,7 +1690,7 @@
     };
 
     // =========================================================================
-    // 8. EXCEL TEMPLATE & MULTI-SHEET IMPORT
+    // 8. EXCEL TEMPLATE & MULTI-SHEET IMPORT (CURRICULUM + STUDY SCHEDULES)
     // =========================================================================
     let pendingExcelWorkbook = null;
 
@@ -1663,9 +1726,18 @@
         XLSX.utils.book_append_sheet(wb, wsSub, safeSheetName);
       });
 
-      const fileName = 'شيت_مناهج_متابع.xlsx';
-      XLSX.writeFile(wb, fileName);
-      showToast('تم تحميل قالب Excel بنجاح.', 'success');
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const scheduleHeaders = ['التاريخ', 'الوقت', 'عنوان المذاكرة', 'المادة', 'الرابط'];
+      const scheduleRows = [
+        [todayIso, '17:00', 'مذاكرة الدرس الأول: مشاهدة الشرح وحل التمارين', 'اللغة العربية', ''],
+        [todayIso, '19:30', 'مراجعة وتلخيص الباب الأول وحل أسئلة تطبيقية', 'الفلسفة والمنطق', '']
+      ];
+      const wsSched = XLSX.utils.aoa_to_sheet([scheduleHeaders, ...scheduleRows]);
+      wsSched['!cols'] = scheduleHeaders.map(() => ({ wch: 28 }));
+      XLSX.utils.book_append_sheet(wb, wsSched, 'جدول_المذاكرة');
+
+      XLSX.writeFile(wb, 'شيت_مناهج_وجداول_متابع.xlsx');
+      showToast('تم تحميل قالب Excel (المناهج + جدول المذاكرة) بنجاح.', 'success');
     };
 
     function normalizeDedupeKey(str) {
@@ -1693,18 +1765,78 @@
       return '';
     }
 
+    function normalizeExcelDateValue(val) {
+      if (!val) return new Date().toISOString().slice(0, 10);
+      if (typeof val === 'number' && val > 20000) {
+        const utcDays = Math.floor(val - 25569);
+        const dt = new Date(utcDays * 86400 * 1000);
+        if (!isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+      }
+      const s = String(val).trim();
+      const isoMatch = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (isoMatch) {
+        return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+      }
+      return s;
+    }
+
+    function normalizeExcelTimeValue(val) {
+      if (!val) return '18:00';
+      if (typeof val === 'number' && val >= 0 && val < 1) {
+        const totalMins = Math.round(val * 24 * 60);
+        const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
+        const mm = String(totalMins % 60).padStart(2, '0');
+        return `${hh}:${mm}`;
+      }
+      const s = String(val).trim();
+      const hm = s.match(/(\d{1,2}):(\d{2})/);
+      if (hm) return `${hm[1].padStart(2, '0')}:${hm[2]}`;
+      return s;
+    }
+
     function parseExcelSheetsForStudent(wb, selectedSheetName, studentId) {
       const sheetNames = selectedSheetName === '__ALL__' ? wb.SheetNames : [selectedSheetName];
       const subjectsMap = new Map();
       const parsedLessons = [];
+      const parsedSchedules = [];
       const seenLessonKeys = new Set();
+      const seenScheduleKeys = new Set();
 
       sheetNames.forEach((sName) => {
         const ws = wb.Sheets[sName];
         if (!ws) return;
         const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
         rows.forEach((row) => {
+          const rawDate = getRowCellByAliases(row, ['التاريخ', 'تاريخ', 'يوم', 'date']);
+          const rawTime = getRowCellByAliases(row, ['الوقت', 'الساعة', 'موعد', 'time']);
+          const schedTitle = getRowCellByAliases(row, ['عنوان المذاكرة', 'عنوان_المذاكرة', 'المهمة', 'النشاط', 'العنوان', 'عنوان', 'title', 'task']);
           const subjectTitle = getRowCellByAliases(row, ['المادة', 'subject']);
+          const exactLesson = getRowCellByAliases(row, ['الدرس', 'lesson']);
+          const schedLink = getRowCellByAliases(row, ['الرابط', 'رابط', 'link', 'url']);
+
+          const looksLikeScheduleRow = !!(rawDate || schedTitle || (sName && (sName.includes('جدول') || sName.includes('مذاكرة'))));
+
+          if (looksLikeScheduleRow && (schedTitle || subjectTitle || exactLesson)) {
+            const dateStr = normalizeExcelDateValue(rawDate);
+            const timeStr = normalizeExcelTimeValue(rawTime);
+            const finalTitle = schedTitle || [subjectTitle, exactLesson].filter(Boolean).join(' - ') || 'جلسة مذاكرة';
+            const fullTitle = (subjectTitle && !finalTitle.includes(subjectTitle)) ? `${subjectTitle}: ${finalTitle}` : finalTitle;
+            const sKey = `${normalizeDedupeKey(dateStr)}__${normalizeDedupeKey(timeStr)}__${normalizeDedupeKey(fullTitle)}`;
+            if (!seenScheduleKeys.has(sKey)) {
+              seenScheduleKeys.add(sKey);
+              parsedSchedules.push({
+                id: 'sch_' + Date.now() + '_' + parsedSchedules.length + '_' + Math.random().toString(36).slice(2, 5),
+                studentId: String(studentId),
+                title: fullTitle,
+                date: dateStr,
+                time: timeStr,
+                link: isSafeHttpUrl(schedLink) ? schedLink : '',
+                completed: false,
+                createdAt: new Date().toISOString()
+              });
+            }
+          }
+
           if (!subjectTitle) return;
 
           const exactUnitOrBab = cleanStoredDuplicatePrefix(getRowCellByAliases(row, [
@@ -1713,11 +1845,11 @@
           ]));
           const exactChapter = cleanStoredDuplicatePrefix(getRowCellByAliases(row, ['الفصل', 'chapter']));
 
-          let exactLesson = getRowCellByAliases(row, ['الدرس', 'lesson']);
-          if (!exactLesson) {
+          let resolvedLesson = exactLesson;
+          if (!resolvedLesson) {
             const lNum = getRowCellByAliases(row, ['رقم_الدرس', 'رقم الدرس']);
             const lTit = getRowCellByAliases(row, ['عنوان_الدرس', 'عنوان الدرس']);
-            exactLesson = [lNum, lTit].filter(Boolean).join(': ');
+            resolvedLesson = [lNum, lTit].filter(Boolean).join(': ');
           }
 
           const groupName = getRowCellByAliases(row, ['المجموعة', 'group']) || (selectedSheetName === '__ALL__' ? sName : 'المواد الثقافية');
@@ -1752,8 +1884,8 @@
             }
           }
 
-          if (exactLesson) {
-            const lessonDedupKey = `${subObj.id}__${term}__${normalizeDedupeKey(exactUnitOrBab)}__${normalizeDedupeKey(exactChapter)}__${normalizeDedupeKey(exactLesson)}`;
+          if (resolvedLesson) {
+            const lessonDedupKey = `${subObj.id}__${term}__${normalizeDedupeKey(exactUnitOrBab)}__${normalizeDedupeKey(exactChapter)}__${normalizeDedupeKey(resolvedLesson)}`;
             if (!seenLessonKeys.has(lessonDedupKey)) {
               seenLessonKeys.add(lessonDedupKey);
               parsedLessons.push({
@@ -1764,10 +1896,10 @@
                 planMonth,
                 unit: exactUnitOrBab,
                 chapter: exactChapter,
-                title: exactLesson,
+                title: resolvedLesson,
                 hiddenByStaff: false,
                 order: parsedLessons.length + 1,
-                stages: { watched: false, homework: false, reviewed: false, tested: false },
+                stages: { watched: false, homework: false, reviewed: false },
                 stageDates: {},
                 examScore: '',
                 lockedByParent: false
@@ -1779,11 +1911,12 @@
 
       return {
         parsedSubjects: Array.from(subjectsMap.values()),
-        parsedLessons
+        parsedLessons,
+        parsedSchedules
       };
     }
 
-    window.handleExcelFileSelected = function (event) {
+    window.handleExcelFileSelected = function (event, defaultSheetHint = null) {
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file || typeof XLSX === 'undefined') return;
@@ -1802,6 +1935,12 @@
           pendingExcelWorkbook = { studentId, wb };
           const student = state.data.students.find(s => String(s.id) === String(studentId));
 
+          let preselected = wb.SheetNames[0];
+          if (defaultSheetHint === 'schedule') {
+            const matchSched = wb.SheetNames.find(n => n.includes('جدول') || n.includes('مذاكرة') || n.toLowerCase().includes('schedule'));
+            if (matchSched) preselected = matchSched;
+          }
+
           openModal(`
             <div class="space-y-4">
               <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -1811,20 +1950,20 @@
               <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1.5">1. اختر ورقة العمل من داخل الملف:</label>
                 <select id="excel-sheet-selector" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white">
-                  ${wb.SheetNames.map(name => `<option value="${escapeHTML(name)}">📄 ورقة: ${escapeHTML(name)}</option>`).join('')}
+                  ${wb.SheetNames.map(name => `<option value="${escapeHTML(name)}" ${name === preselected ? 'selected' : ''}>📄 ورقة: ${escapeHTML(name)}</option>`).join('')}
                   ${wb.SheetNames.length > 1 ? `<option value="__ALL__">📚 استيراد جميع الأوراق (${wb.SheetNames.length} أوراق)</option>` : ''}
                 </select>
               </div>
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">2. اختر طريقة التطبيق على مناهج هذا الطالب فقط:</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">2. اختر طريقة التطبيق على بيانات هذا الطالب:</label>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <button type="button" onclick="executePendingExcelImport('replace')" class="p-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-right space-y-1">
                     <div class="text-sm font-extrabold">🗑️ مسح القديم واستبداله بالجديد</div>
-                    <div class="text-[11px] opacity-90">حذف المواد والدروس السابقة لهذا الطالب واستبدالها بالشيت الجديد.</div>
+                    <div class="text-[11px] opacity-90">استبدال بيانات الطالب في الورقة/الجدول المختار بالشيت الجديد.</div>
                   </button>
                   <button type="button" onclick="executePendingExcelImport('append')" class="p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-right space-y-1">
-                    <div class="text-sm font-extrabold">➕ الإضافة على المنهج الحالي</div>
-                    <div class="text-[11px] opacity-90">الإبقاء على المواد الحالية للطالب وإضافة مواد الشيت الجديد إليها.</div>
+                    <div class="text-sm font-extrabold">➕ الإضافة على البيانات الحالية</div>
+                    <div class="text-[11px] opacity-90">الإبقاء على الحالي وإضافة عناصر الشيت الجديد دون تكرار.</div>
                   </button>
                 </div>
               </div>
@@ -1843,56 +1982,83 @@
       const sheetSelEl = document.getElementById('excel-sheet-selector');
       const selectedSheetName = sheetSelEl ? sheetSelEl.value : wb.SheetNames[0];
 
-      const { parsedSubjects, parsedLessons } = parseExcelSheetsForStudent(wb, selectedSheetName, studentId);
-      if (parsedSubjects.length === 0) {
-        showToast('الورقة المختارة لا تحتوي على بيانات مواد صالحة.', 'warning');
+      const { parsedSubjects, parsedLessons, parsedSchedules } = parseExcelSheetsForStudent(wb, selectedSheetName, studentId);
+      if (parsedSubjects.length === 0 && parsedSchedules.length === 0) {
+        showToast('الورقة المختارة لا تحتوي على بيانات مناهج أو جداول مذاكرة صالحة.', 'warning');
         return;
       }
 
-      if (mode === 'replace') {
-        state.data.subjects = state.data.subjects.filter(s => String(s.studentId) !== String(studentId));
-        state.data.lessons = state.data.lessons.filter(l => String(l.studentId) !== String(studentId));
-        state.data.subjects.push(...parsedSubjects);
-        state.data.lessons.push(...parsedLessons);
-      } else {
-        const existingSubs = getSortedStudentSubjects(studentId);
-        const existingSubByKey = new Map(
-          existingSubs.map(s => [`${normalizeDedupeKey(s.groupName)}__${normalizeDedupeKey(s.title)}__${s.term || 'term1'}`, s])
-        );
-        const existingLessonsForStudent = state.data.lessons.filter(l => String(l.studentId) === String(studentId));
-        const existingLessonKeys = new Set(
-          existingLessonsForStudent.map(l => `${l.subjectId}__${l.term || 'term1'}__${normalizeDedupeKey(l.unit)}__${normalizeDedupeKey(l.chapter)}__${normalizeDedupeKey(l.title)}`)
-        );
+      if (parsedSchedules.length > 0) {
+        if (mode === 'replace') {
+          state.data.schedules = [
+            ...parsedSchedules,
+            ...state.data.schedules.filter(s => String(s.studentId) !== String(studentId))
+          ];
+        } else {
+          const existingSchedKeys = new Set(
+            state.data.schedules
+              .filter(s => String(s.studentId) === String(studentId))
+              .map(s => `${normalizeDedupeKey(s.date)}__${normalizeDedupeKey(s.time)}__${normalizeDedupeKey(s.title)}`)
+          );
+          parsedSchedules.forEach(sc => {
+            const k = `${normalizeDedupeKey(sc.date)}__${normalizeDedupeKey(sc.time)}__${normalizeDedupeKey(sc.title)}`;
+            if (!existingSchedKeys.has(k)) {
+              existingSchedKeys.add(k);
+              state.data.schedules.unshift(sc);
+            }
+          });
+        }
+      }
 
-        const subjectIdRemap = new Map();
-        let nextOrder = existingSubs.length;
+      if (parsedSubjects.length > 0) {
+        if (mode === 'replace') {
+          state.data.subjects = state.data.subjects.filter(s => String(s.studentId) !== String(studentId));
+          state.data.lessons = state.data.lessons.filter(l => String(l.studentId) !== String(studentId));
+          state.data.subjects.push(...parsedSubjects);
+          state.data.lessons.push(...parsedLessons);
+        } else {
+          const existingSubs = getSortedStudentSubjects(studentId);
+          const existingSubByKey = new Map(
+            existingSubs.map(s => [`${normalizeDedupeKey(s.groupName)}__${normalizeDedupeKey(s.title)}__${s.term || 'term1'}`, s])
+          );
+          const existingLessonsForStudent = state.data.lessons.filter(l => String(l.studentId) === String(studentId));
+          const existingLessonKeys = new Set(
+            existingLessonsForStudent.map(l => `${l.subjectId}__${l.term || 'term1'}__${normalizeDedupeKey(l.unit)}__${normalizeDedupeKey(l.chapter)}__${normalizeDedupeKey(l.title)}`)
+          );
 
-        parsedSubjects.forEach((incomingSub) => {
-          const key = `${normalizeDedupeKey(incomingSub.groupName)}__${normalizeDedupeKey(incomingSub.title)}__${incomingSub.term || 'term1'}`;
-          const matchedExisting = existingSubByKey.get(key);
-          if (matchedExisting) {
-            subjectIdRemap.set(incomingSub.id, matchedExisting.id);
-          } else {
-            incomingSub.order = nextOrder++;
-            state.data.subjects.push(incomingSub);
-            existingSubByKey.set(key, incomingSub);
-            subjectIdRemap.set(incomingSub.id, incomingSub.id);
-          }
-        });
+          const subjectIdRemap = new Map();
+          let nextOrder = existingSubs.length;
 
-        parsedLessons.forEach((incomingLes) => {
-          const mappedSubId = subjectIdRemap.get(incomingLes.subjectId) || incomingLes.subjectId;
-          const lKey = `${mappedSubId}__${incomingLes.term || 'term1'}__${normalizeDedupeKey(incomingLes.unit)}__${normalizeDedupeKey(incomingLes.chapter)}__${normalizeDedupeKey(incomingLes.title)}`;
-          if (!existingLessonKeys.has(lKey)) {
-            existingLessonKeys.add(lKey);
-            state.data.lessons.push({ ...incomingLes, subjectId: mappedSubId });
-          }
-        });
+          parsedSubjects.forEach((incomingSub) => {
+            const key = `${normalizeDedupeKey(incomingSub.groupName)}__${normalizeDedupeKey(incomingSub.title)}__${incomingSub.term || 'term1'}`;
+            const matchedExisting = existingSubByKey.get(key);
+            if (matchedExisting) {
+              subjectIdRemap.set(incomingSub.id, matchedExisting.id);
+            } else {
+              incomingSub.order = nextOrder++;
+              state.data.subjects.push(incomingSub);
+              existingSubByKey.set(key, incomingSub);
+              subjectIdRemap.set(incomingSub.id, incomingSub.id);
+            }
+          });
+
+          parsedLessons.forEach((incomingLes) => {
+            const mappedSubId = subjectIdRemap.get(incomingLes.subjectId) || incomingLes.subjectId;
+            const lKey = `${mappedSubId}__${incomingLes.term || 'term1'}__${normalizeDedupeKey(incomingLes.unit)}__${normalizeDedupeKey(incomingLes.chapter)}__${normalizeDedupeKey(incomingLes.title)}`;
+            if (!existingLessonKeys.has(lKey)) {
+              existingLessonKeys.add(lKey);
+              state.data.lessons.push({ ...incomingLes, subjectId: mappedSubId });
+            }
+          });
+        }
       }
 
       pendingExcelWorkbook = null;
       closeModal();
-      await persistState(mode === 'replace' ? 'تم مسح المنهج القديم للطالب واستبداله بالجديد.' : 'تمت الإضافة على منهج الطالب بدون تكرار.');
+      const summaryParts = [];
+      if (parsedSubjects.length > 0) summaryParts.push(`${parsedSubjects.length} مادة / ${parsedLessons.length} درس`);
+      if (parsedSchedules.length > 0) summaryParts.push(`${parsedSchedules.length} موعد مذاكرة`);
+      await persistState(`تم استيراد (${summaryParts.join(' + ')}) بنجاح.`);
     };
 
     window.exportCurrentStudentToExcel = function () {
@@ -1908,7 +2074,8 @@
       }
 
       const subs = getSortedStudentSubjects(studentId);
-      if (subs.length === 0) {
+      const studentSchedules = state.data.schedules.filter(s => String(s.studentId) === String(studentId));
+      if (subs.length === 0 && studentSchedules.length === 0) {
         downloadExcelTemplate();
         return;
       }
@@ -1935,18 +2102,17 @@
             sub.term === 'term2' ? 'الترم الثاني' : 'الترم الأول',
             '', '', '', '',
             sub.studyMode === 'center' ? 'سنتر' : 'أونلاين',
-            platformOrTeacher, teacherPhone, '0/4', ''
+            platformOrTeacher, teacherPhone, '0/3', ''
           ]);
         } else {
           subLessons.forEach((les) => {
             const st = les.stages || {};
             const sd = les.stageDates || {};
-            const doneCount = ['watched', 'homework', 'reviewed', 'tested'].filter(k => !!st[k]).length;
+            const doneCount = ['watched', 'homework', 'reviewed'].filter(k => !!st[k]).length;
             const autoDatesSummary = [
               sd.watched ? `شرح: ${formatDisplayDateTime(sd.watched)}` : '',
               sd.homework ? `تمارين: ${formatDisplayDateTime(sd.homework)}` : '',
-              sd.reviewed ? `مراجعة: ${formatDisplayDateTime(sd.reviewed)}` : '',
-              sd.tested ? `اختبار: ${formatDisplayDateTime(sd.tested)}` : ''
+              sd.reviewed ? `مراجعة: ${formatDisplayDateTime(sd.reviewed)}` : ''
             ].filter(Boolean).join(' | ');
 
             subRows.push([
@@ -1957,7 +2123,7 @@
               cleanStoredDuplicatePrefix(les.chapter),
               les.title || '',
               sub.studyMode === 'center' ? 'سنتر' : 'أونلاين',
-              platformOrTeacher, teacherPhone, `${doneCount}/4`, autoDatesSummary
+              platformOrTeacher, teacherPhone, `${doneCount}/3`, autoDatesSummary
             ]);
           });
         }
@@ -1969,9 +2135,19 @@
         XLSX.utils.book_append_sheet(wb, wsSub, safeSheetName);
       });
 
-      const wsAll = XLSX.utils.aoa_to_sheet([headers, ...allRows]);
-      wsAll['!cols'] = headers.map(() => ({ wch: 26 }));
-      XLSX.utils.book_append_sheet(wb, wsAll, 'الفهرس_الشامل');
+      if (allRows.length > 0) {
+        const wsAll = XLSX.utils.aoa_to_sheet([headers, ...allRows]);
+        wsAll['!cols'] = headers.map(() => ({ wch: 26 }));
+        XLSX.utils.book_append_sheet(wb, wsAll, 'الفهرس_الشامل');
+      }
+
+      if (studentSchedules.length > 0) {
+        const sHeaders = ['التاريخ', 'الوقت', 'عنوان المذاكرة', 'الرابط'];
+        const sRows = studentSchedules.map(sc => [sc.date || '', sc.time || '', sc.title || '', sc.link || '']);
+        const wsSched = XLSX.utils.aoa_to_sheet([sHeaders, ...sRows]);
+        wsSched['!cols'] = sHeaders.map(() => ({ wch: 28 }));
+        XLSX.utils.book_append_sheet(wb, wsSched, 'جدول_المذاكرة');
+      }
 
       const safeStudentName = String(student.name || 'طالب').replace(/[\\/?*[\]:]/g, '_');
       XLSX.writeFile(wb, `فهرس_مناهج_${safeStudentName}.xlsx`);
@@ -1979,7 +2155,175 @@
     };
 
     // =========================================================================
-    // 9. SCHEDULES, EXAMS & MANUAL/READY NOTIFICATIONS
+    // 9. SCHEDULES, EXAMS & MANUAL/READY NOTIFICATIONS + AI GENERATOR
+    // =========================================================================
+    let aiGeneratedPreviewItems = [];
+
+    function generateSmartStudyScheduleItems(studentId, options = {}) {
+      const startDateStr = options.startDate || new Date().toISOString().slice(0, 10);
+      const daysCount = Math.max(1, Math.min(30, Number(options.daysCount || 7)));
+      const sessionsPerDay = Math.max(1, Math.min(6, Number(options.sessionsPerDay || 2)));
+      const startHourStr = options.startTime || '17:00';
+      const strategy = options.strategy || 'lagging_first';
+
+      const subjects = getSortedStudentSubjects(studentId).filter(s => !s.hiddenByStaff);
+      const subjectMap = new Map(subjects.map(s => [String(s.id), s]));
+
+      const incompleteLessons = state.data.lessons
+        .filter(l => String(l.studentId) === String(studentId) && !l.hiddenByStaff && subjectMap.has(String(l.subjectId)))
+        .filter(l => {
+          const st = l.stages || {};
+          return !(st.watched && st.homework && st.reviewed);
+        })
+        .map(l => {
+          const st = l.stages || {};
+          const doneStages = ['watched', 'homework', 'reviewed'].filter(k => !!st[k]).length;
+          let nextStageLabel = 'مشاهدة الشرح';
+          if (st.watched && !st.homework) nextStageLabel = 'أسئلة وتمارين';
+          else if (st.watched && st.homework && !st.reviewed) nextStageLabel = 'مراجعة وتلخيص';
+          return {
+            lesson: l,
+            subject: subjectMap.get(String(l.subjectId)),
+            doneStages,
+            nextStageLabel
+          };
+        });
+
+      if (strategy === 'lagging_first') {
+        const subProgress = new Map();
+        subjects.forEach(s => {
+          const ls = state.data.lessons.filter(l => String(l.subjectId) === String(s.id) && !l.hiddenByStaff);
+          const pts = ls.reduce((a, x) => a + ((x.stages?.watched ? 1 : 0) + (x.stages?.homework ? 1 : 0) + (x.stages?.reviewed ? 1 : 0)), 0);
+          subProgress.set(String(s.id), ls.length > 0 ? pts / (ls.length * 3) : 0);
+        });
+        incompleteLessons.sort((a, b) => {
+          const pa = subProgress.get(String(a.subject.id)) ?? 0;
+          const pb = subProgress.get(String(b.subject.id)) ?? 0;
+          if (pa !== pb) return pa - pb;
+          return (a.lesson.order ?? 0) - (b.lesson.order ?? 0);
+        });
+      } else {
+        // Interleave across subjects for balanced daily variety
+        const queues = new Map();
+        incompleteLessons.forEach(item => {
+          const sid = String(item.subject.id);
+          if (!queues.has(sid)) queues.set(sid, []);
+          queues.get(sid).push(item);
+        });
+        const interleaved = [];
+        let added = true;
+        while (added) {
+          added = false;
+          for (const q of queues.values()) {
+            if (q.length > 0) {
+              interleaved.push(q.shift());
+              added = true;
+            }
+          }
+        }
+        incompleteLessons.splice(0, incompleteLessons.length, ...interleaved);
+      }
+
+      const [baseH, baseM] = startHourStr.split(':').map(n => parseInt(n, 10) || 0);
+      const baseDate = new Date(startDateStr + 'T00:00:00');
+      const validBaseDate = isNaN(baseDate.getTime()) ? new Date() : baseDate;
+
+      const generated = [];
+      let lessonCursor = 0;
+
+      for (let d = 0; d < daysCount; d++) {
+        const curDate = new Date(validBaseDate);
+        curDate.setDate(validBaseDate.getDate() + d);
+        const dateIso = curDate.toISOString().slice(0, 10);
+
+        for (let s = 0; s < sessionsPerDay; s++) {
+          const slotMinutes = baseH * 60 + baseM + s * 120;
+          const hh = String(Math.floor(slotMinutes / 60) % 24).padStart(2, '0');
+          const mm = String(slotMinutes % 60).padStart(2, '0');
+          const timeStr = `${hh}:${mm}`;
+
+          if (lessonCursor < incompleteLessons.length) {
+            const item = incompleteLessons[lessonCursor++];
+            generated.push({
+              date: dateIso,
+              time: timeStr,
+              title: `${item.subject.title}: ${item.lesson.title} (${item.nextStageLabel})`,
+              link: ''
+            });
+          } else if (subjects.length > 0) {
+            const revSub = subjects[(d + s) % subjects.length];
+            generated.push({
+              date: dateIso,
+              time: timeStr,
+              title: `مراجعة شاملة وحل أسئلة متراكمة — ${revSub.title}`,
+              link: ''
+            });
+          } else {
+            generated.push({
+              date: dateIso,
+              time: timeStr,
+              title: 'جلسة مراجعة وتنظيم المهام الدراسية',
+              link: ''
+            });
+          }
+        }
+      }
+      return generated;
+    }
+
+    window.previewAISchedule = function (event) {
+      if (event) event.preventDefault();
+      const studentId = state.selectedStudentId;
+      if (!studentId) return;
+
+      const startDate = document.getElementById('ai-sched-start-date')?.value || new Date().toISOString().slice(0, 10);
+      const daysCount = Number(document.getElementById('ai-sched-days')?.value || 7);
+      const sessionsPerDay = Number(document.getElementById('ai-sched-sessions')?.value || 2);
+      const startTime = document.getElementById('ai-sched-start-time')?.value || '17:00';
+      const strategy = document.getElementById('ai-sched-strategy')?.value || 'lagging_first';
+
+      aiGeneratedPreviewItems = generateSmartStudyScheduleItems(studentId, {
+        startDate, daysCount, sessionsPerDay, startTime, strategy
+      });
+      renderApp();
+      showToast(`تم اقتراح جدول ذكي يضم ${aiGeneratedPreviewItems.length} جلسة مذاكرة.`, 'success');
+    };
+
+    window.adoptAISchedule = async function (mode = 'append') {
+      const studentId = state.selectedStudentId;
+      if (!studentId || !aiGeneratedPreviewItems.length) return;
+
+      const created = aiGeneratedPreviewItems.map((it, idx) => ({
+        id: 'sch_ai_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+        studentId: String(studentId),
+        title: it.title,
+        date: it.date,
+        time: it.time,
+        link: it.link || '',
+        completed: false,
+        createdAt: new Date().toISOString()
+      }));
+
+      if (mode === 'replace') {
+        state.data.schedules = [
+          ...created,
+          ...state.data.schedules.filter(s => String(s.studentId) !== String(studentId))
+        ];
+      } else {
+        state.data.schedules.unshift(...created);
+      }
+
+      const count = created.length;
+      aiGeneratedPreviewItems = [];
+      await persistState(`تم اعتماد وإضافة ${count} موعداً من الجدول المقترح بالذكاء الاصطناعي.`);
+    };
+
+    window.clearAISchedulePreview = function () {
+      aiGeneratedPreviewItems = [];
+      renderApp();
+    };
+
+
     // =========================================================================
     window.handleAddSchedule = async function (event) {
       event.preventDefault();
@@ -2315,7 +2659,7 @@
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <div class="flex items-center gap-2">
-              <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm">م</div>
+              <div class="w-8 h-8 rounded-xl overflow-hidden shadow-xs"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
               <h3 class="text-base sm:text-lg font-extrabold">${isEdit ? 'تعديل وتحديث الرسالة الجاهزة' : 'إضافة رسالة جاهزة جديدة'}</h3>
             </div>
             <button type="button" onclick="closeModal()" class="text-slate-400 font-bold">✕</button>
@@ -2408,7 +2752,7 @@
         <div class="min-h-screen flex items-center justify-center p-4 bg-slate-50">
           <div class="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-6 sm:p-8 space-y-6 motion-card">
             <div class="flex items-center gap-3">
-              <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-2xl font-black shadow-md">م</div>
+              <div class="w-12 h-12 rounded-2xl overflow-hidden shadow-md"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
               <div>
                 <h1 class="text-xl font-black text-slate-900">إعداد منصة مُتابِع</h1>
                 <p class="text-xs text-slate-500">إنشاء حساب المسؤول العام (Admin)</p>
@@ -2450,7 +2794,7 @@
           <div class="max-w-lg w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-6 sm:p-8 space-y-5 motion-card">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-3">
-                <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center text-2xl font-black shadow-md">م</div>
+                <div class="w-12 h-12 rounded-2xl overflow-hidden shadow-md"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
                 <div>
                   <h1 class="text-xl font-black text-slate-900">مُتابِع</h1>
                   <p class="text-xs text-slate-500">نظام متابعة الطلاب والمناهج الذكي</p>
@@ -2540,7 +2884,7 @@
         <header class="sticky top-0 z-30 bg-white border-b border-slate-200 shadow-2xs">
           <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-lg font-black">م</div>
+              <div class="w-10 h-10 rounded-xl overflow-hidden shadow-xs"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
               <div>
                 <div class="flex items-center gap-2">
                   <span class="font-black text-base text-slate-900">مُتابِع</span>
@@ -2638,12 +2982,12 @@
 
       // حساب ما يحتاجه الطالب للوصول للحد المطلوب / الإتمام
       const targetWeeklyLessons = stats.requiredWeeklyPace > 0 ? Math.ceil(stats.requiredWeeklyPace) : 0;
-      const remainingStagesPoints = Math.max(0, (stats.totalLessons * 4) - Math.round((stats.overallPercent / 100) * (stats.totalLessons * 4)));
+      const remainingStagesPoints = Math.max(0, (stats.totalLessons * 3) - Math.round((stats.overallPercent / 100) * (stats.totalLessons * 3)));
       const nextLessonsToFocus = state.data.lessons
         .filter(l => String(l.studentId) === String(student.id) && !l.hiddenByStaff)
         .filter(l => {
           const st = l.stages || {};
-          return !st.watched || !st.homework || !st.reviewed || !st.tested;
+          return !st.watched || !st.homework || !st.reviewed;
         })
         .slice(0, 4)
         .map(l => {
@@ -2727,7 +3071,7 @@
                 <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
                   <div class="font-extrabold text-emerald-900">✅ خطوتك التالية</div>
                   <p class="text-emerald-800 leading-relaxed">
-                    كل درس يكتمل بـ 4 مراحل: <strong>شرح ← تمارين ← مراجعة ← اختبار</strong>. سجل كل مرحلة فور إنجازها.
+                    كل درس يكتمل بـ 3 مراحل مرتبة: <strong>شرح ← تمارين ← مراجعة</strong>. سجل كل مرحلة فور إنجازها.
                   </p>
                 </div>
               </div>
@@ -2770,9 +3114,9 @@
                 const subLessons = state.data.lessons.filter(l => String(l.subjectId) === String(sub.id) && !l.hiddenByStaff);
                 const donePts = subLessons.reduce((acc, l) => {
                   const st = l.stages || {};
-                  return acc + (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0) + (st.tested ? 1 : 0);
+                  return acc + (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0);
                 }, 0);
-                const pct = subLessons.length > 0 ? Math.round((donePts / (subLessons.length * 4)) * 100) : 0;
+                const pct = subLessons.length > 0 ? Math.round((donePts / (subLessons.length * 3)) * 100) : 0;
                 return `
                   <div class="space-y-1.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
                     <div class="flex items-center justify-between text-xs font-bold">
@@ -2791,7 +3135,7 @@
               <div class="pt-3 border-t border-slate-100 space-y-2.5">
                 <h3 class="text-xs font-black text-slate-800">🕒 أحدث توثيقات الإنجاز بالتاريخ التلقائي للإدخال</h3>
                 ${(() => {
-                  const stageLabels = { watched: 'مشاهدة الشرح', homework: 'أسئلة وتمارين', reviewed: 'مراجعة وتلخيص', tested: 'اختبار الدرس' };
+                  const stageLabels = { watched: 'مشاهدة الشرح', homework: 'أسئلة وتمارين', reviewed: 'مراجعة وتلخيص' };
                   const entries = [];
                   state.data.lessons
                     .filter(l => String(l.studentId) === String(student.id) && !l.hiddenByStaff)
@@ -2994,7 +3338,7 @@
                   <button type="button" onclick="downloadExcelTemplate()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">⬇ قالب Excel</button>
                   <label class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
                     📥 استيراد شيت Excel
-                    <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelFileSelected(event)" />
+                    <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelFileSelected(event, 'curriculum')" />
                   </label>
                   <button type="button" onclick="openAddSubjectModal()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ إضافة مادة</button>
                 </div>
@@ -3056,7 +3400,7 @@
                   const sLessons = state.data.lessons.filter(l => String(l.subjectId) === String(s.id) && !l.hiddenByStaff);
                   const donePts = sLessons.reduce((acc, l) => {
                     const st = l.stages || {};
-                    return acc + (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0) + (st.tested ? 1 : 0);
+                    return acc + (st.watched ? 1 : 0) + (st.homework ? 1 : 0) + (st.reviewed ? 1 : 0);
                   }, 0);
                   const pct = sLessons.length > 0 ? Math.round((donePts / (sLessons.length * 4)) * 100) : 0;
                   return `
@@ -3136,8 +3480,8 @@
                           ${items.map((les, itemIdx) => {
                             const st = les.stages || {};
                             const sd = les.stageDates || {};
-                            const doneCount = ['watched', 'homework', 'reviewed', 'tested'].filter(k => !!st[k]).length;
-                            const latestAutoDate = ['watched', 'homework', 'reviewed', 'tested']
+                            const doneCount = ['watched', 'homework', 'reviewed'].filter(k => !!st[k]).length;
+                            const latestAutoDate = ['watched', 'homework', 'reviewed']
                               .map(k => sd[k])
                               .filter(Boolean)
                               .sort()
@@ -3149,7 +3493,7 @@
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                   <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-extrabold text-sm sm:text-base text-slate-950 dark:text-white">${escapeHTML(displayLessonTitle)}</span>
-                                    <span class="text-[10px] px-2 py-0.5 rounded-full font-extrabold ${doneCount === 4 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${doneCount}/4</span>
+                                    <span class="text-[10px] px-2 py-0.5 rounded-full font-extrabold ${doneCount === 3 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">${doneCount}/3</span>
                                     ${les.planMonth ? `<span class="text-[10px] px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 font-bold">${escapeHTML(les.planMonth)}</span>` : ''}
                                     ${les.hiddenByStaff ? `<span class="text-[10px] px-2 py-0.5 rounded-md bg-amber-200 text-amber-900 font-bold">🙈 مخفي</span>` : ''}
                                     ${canManageCurriculum && latestAutoDate ? `<span class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-bold">🕒 آخر تسجيل: ${escapeHTML(formatDisplayDateTime(latestAutoDate))}</span>` : ''}
@@ -3167,29 +3511,34 @@
                                   </div>
                                 </div>
 
-                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                  ${[
-                                    { key: 'watched', label: 'مشاهدة الشرح' },
-                                    { key: 'homework', label: 'أسئلة وتمارين' },
-                                    { key: 'reviewed', label: 'مراجعة وتلخيص' },
-                                    { key: 'tested', label: 'اختبار الدرس' }
-                                  ].map(stage => `
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  ${LESSON_STAGES_ORDERED.map((stage, sIdx) => {
+                                    const isChecked = !!st[stage.key];
+                                    const prereqMet = sIdx === 0 || !!st[LESSON_STAGE_KEYS[sIdx - 1]];
+                                    const hasLaterChecked = LESSON_STAGE_KEYS.slice(sIdx + 1).some(k => !!st[k]);
+                                    const isBlocked = (!isChecked && !prereqMet) || (isChecked && hasLaterChecked);
+                                    return `
                                     <button
                                       type="button"
                                       onclick="toggleLessonStage('${escapeHTML(les.id)}', '${stage.key}')"
-                                      class="px-3 py-1.5 rounded-xl border text-right transition flex flex-col justify-center ${
-                                        st[stage.key]
+                                      class="px-3 py-2 rounded-xl border text-right transition flex flex-col justify-center ${
+                                        isChecked
                                           ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-extrabold shadow-2xs'
-                                          : 'bg-slate-50/70 border-slate-200 text-slate-700 font-bold hover:border-indigo-300 hover:bg-indigo-50/30'
+                                          : isBlocked
+                                            ? 'bg-slate-100/80 border-slate-200 text-slate-400 font-bold opacity-75'
+                                            : 'bg-slate-50/70 border-slate-200 text-slate-700 font-bold hover:border-indigo-300 hover:bg-indigo-50/30'
                                       }"
                                     >
-                                      <div class="text-xs flex items-center gap-1.5">
-                                        <span>${st[stage.key] ? '✅' : '⬜'}</span>
-                                        <span>${stage.label}</span>
+                                      <div class="text-xs flex items-center justify-between gap-1.5">
+                                        <span class="flex items-center gap-1.5">
+                                          <span>${isChecked ? '✅' : (isBlocked ? '🔒' : '⬜')}</span>
+                                          <span>${sIdx + 1}. ${stage.label}</span>
+                                        </span>
                                       </div>
                                       ${canManageCurriculum && sd[stage.key] ? `<div class="text-[10px] text-emerald-700/80 mt-0.5 pr-5">${escapeHTML(formatDisplayDateTime(sd[stage.key]))}</div>` : ''}
                                     </button>
-                                  `).join('')}
+                                  `;
+                                  }).join('')}
                                 </div>
                               </div>
                             `;
@@ -3387,14 +3736,86 @@
     function renderScheduleTab(student) {
       if (!student) return `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm font-bold text-slate-500">لا يوجد طالب محدد.</div>`;
       const role = state.currentUser?.role;
-      const canManage = role === 'admin' || role === 'supervisor';
+      const canManage = role === 'admin' || role === 'supervisor' || role === 'student';
+      const canEditSchedule = role === 'admin' || role === 'supervisor' || role === 'student';
       const items = state.data.schedules.filter(s => String(s.studentId) === String(student.id));
+      const todayIso = new Date().toISOString().slice(0, 10);
 
       return `
         <div class="space-y-6">
-          ${canManage ? `
+          ${canEditSchedule ? `
+            <div class="bg-white rounded-2xl border border-indigo-200 p-5 space-y-4 motion-card">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-base font-black text-indigo-950">✨ اقتراح جدول مذاكرة ذكي (AI Study Planner)</h2>
+                  <p class="text-xs text-slate-500">يوزّع الدروس غير المنجزة ومراحلها المتبقية تلقائياً حسب الأولوية والمدة المطلوبة</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="downloadExcelTemplate()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">⬇ قالب Excel</button>
+                  <label class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                    📥 استيراد جدول Excel
+                    <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelFileSelected(event, 'schedule')" />
+                  </label>
+                </div>
+              </div>
+
+              <form onsubmit="previewAISchedule(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ البدء</label>
+                  <input id="ai-sched-start-date" type="date" value="${todayIso}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">عدد الأيام</label>
+                  <input id="ai-sched-days" type="number" min="1" max="30" value="7" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">جلسات يومياً</label>
+                  <input id="ai-sched-sessions" type="number" min="1" max="6" value="2" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">أسلوب التوزيع</label>
+                  <select id="ai-sched-strategy" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold">
+                    <option value="lagging_first">الأكثر تأخراً أولاً</option>
+                    <option value="balanced">متوازن بين المواد</option>
+                  </select>
+                </div>
+                <button type="submit" class="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs">
+                  🤖 توليد اقتراح الجدول
+                </button>
+              </form>
+
+              <input id="ai-sched-start-time" type="hidden" value="17:00" />
+
+              ${aiGeneratedPreviewItems.length > 0 ? `
+                <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs font-black text-indigo-950">📋 معاينة الجدول المقترح (${aiGeneratedPreviewItems.length} جلسة)</div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button type="button" onclick="adoptAISchedule('append')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
+                        ➕ إضافة للجدول الحالي
+                      </button>
+                      <button type="button" onclick="adoptAISchedule('replace')" class="px-3 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold">
+                        🔄 استبدال جدول الطالب به
+                      </button>
+                      <button type="button" onclick="clearAISchedulePreview()" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold">
+                        إلغاء المعاينة
+                      </button>
+                    </div>
+                  </div>
+                  <div class="max-h-60 overflow-y-auto divide-y divide-indigo-100 rounded-xl bg-white border border-indigo-200">
+                    ${aiGeneratedPreviewItems.map(p => `
+                      <div class="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-extrabold text-slate-900">${escapeHTML(p.title)}</span>
+                        <span class="text-[11px] font-bold text-indigo-700">📅 ${escapeHTML(p.date)} • ⏰ ${escapeHTML(p.time)}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
             <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-              <h2 class="text-base font-black text-slate-900">إضافة موعد دراسي / حصة</h2>
+              <h2 class="text-base font-black text-slate-900">إضافة موعد مذاكرة / حصة يدوياً</h2>
               <form onsubmit="handleAddSchedule(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <input name="title" type="text" placeholder="عنوان الموعد *" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
                 <input name="date" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold" />
@@ -3571,7 +3992,7 @@
             <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 motion-card">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
-                  <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-base shadow-xs">م</div>
+                  <div class="w-9 h-9 rounded-xl overflow-hidden shadow-xs"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
                   <div>
                     <h2 class="text-base font-black text-slate-900">الرسائل الثابتة (الجاهزة) بشعار مُتابِع</h2>
                     <p class="text-xs text-slate-500">إرسال كإشعار داخل المنصة أو عبر واتساب مع عداد إرسال وتعديل وحذف</p>
@@ -3596,7 +4017,7 @@
                       <div class="space-y-1.5">
                         <div class="flex items-center justify-between gap-2">
                           <div class="flex items-center gap-1.5">
-                            <span class="w-5 h-5 rounded-md bg-indigo-600 text-white text-[10px] font-black inline-flex items-center justify-center">م</span>
+                            <span class="w-5 h-5 rounded-md overflow-hidden inline-flex items-center justify-center"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800">${escapeHTML(tpl.group)}</span>
                           </div>
                           <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
@@ -3614,7 +4035,7 @@
                             onclick="sendReadyNotificationTemplate(${idx}, document.getElementById('ready-notif-target').value)"
                             class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                           >
-                            <span class="w-4 h-4 rounded-xs bg-white text-indigo-700 text-[10px] font-black inline-flex items-center justify-center">م</span>
+                            <span class="w-4 h-4 rounded-xs overflow-hidden inline-flex items-center justify-center"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
                             <span>إرسال كإشعار</span>
                           </button>
                           <button
@@ -3642,7 +4063,7 @@
 
             <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 motion-card">
               <div class="flex items-center gap-2">
-                <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white font-black text-xs inline-flex items-center justify-center">م</span>
+                <span class="w-7 h-7 rounded-lg overflow-hidden inline-flex items-center justify-center"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
                 <h2 class="text-base font-black text-slate-900">✉️ إرسال رسالة مخصصة</h2>
               </div>
               <form onsubmit="handleSendManualNotification(event)" class="space-y-3">
@@ -3673,9 +4094,7 @@
             </div>
             ${visible.length === 0 ? `<p class="text-xs text-slate-400">لا توجد إشعارات حالياً.</p>` : visible.map(n => `
               <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-indigo-900 text-white flex items-center justify-center font-black text-base shrink-0 shadow-xs">
-                  م
-                </div>
+                <div class="w-10 h-10 rounded-xl overflow-hidden shrink-0 shadow-xs"><span class="mutabi-brand-mark inline-flex items-center justify-center shrink-0 select-none" aria-hidden="true"><svg viewBox="0 0 64 64" class="w-full h-full"><defs><linearGradient id="mBrandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#mBrandGrad)"/><path d="M13 19c0-2.5 2-4.5 4.5-4.5H29c2 0 3 1.2 3 3V48c0-1.5-1.2-2.7-2.7-2.7H17c-2.2 0-4 1.8-4 4V19z" fill="#ffffff" fill-opacity="0.95"/><path d="M51 19c0-2.5-2-4.5-4.5-4.5H35c-2 0-3 1.2-3 3V48c0-1.5 1.2-2.7 2.7-2.7H47c2.2 0 4 1.8 4 4V19z" fill="#e0e7ff" fill-opacity="0.82"/><circle cx="45" cy="45" r="12" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/><path d="M39.5 45.2l3.6 3.6 7.6-8" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
                 <div class="flex-1 min-w-0">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-2">
